@@ -1,0 +1,91 @@
+<!DOCTYPE html><html><head><meta charset=utf-8>
+<!-- The Weiqi app icon: a lacquer tile, a moon gate onto a kaya board, two polished stones and a seal 弈 (yì, the old name of Go).
+     Draw it again: open in Chrome (headless --dump-dom works too), and save the canvas as mac/icon.png. build.sh uses icon.png. --><style>
+html,body{margin:0;background:transparent}canvas{display:block}
+</style></head><body><canvas id=c width=1024 height=1024></canvas>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d');
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+function rr(x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+async function draw(){
+ const X=100,Y=100,W=824,R=185;
+ // drop shadow of the tile
+ g.save();g.shadowColor='rgba(0,0,0,0.45)';g.shadowBlur=28;g.shadowOffsetY=12;rr(X,Y,W,W,R);g.fillStyle='#2a1412';g.fill();g.restore();
+ // lacquer
+ g.save();rr(X,Y,W,W,R);g.clip();
+ let lg=g.createRadialGradient(400,330,40,512,560,720);
+ lg.addColorStop(0,'#6b3027');lg.addColorStop(.45,'#4a211b');lg.addColorStop(1,'#1f0d0b');
+ g.fillStyle=lg;g.fillRect(0,0,1024,1024);
+ // faint gold cloud scrolls (xiangyun) engraved in the lacquer corners
+ function cloud(x,y,s,a){g.save();g.translate(x,y);g.scale(s,s);g.strokeStyle=`rgba(214,168,104,${a})`;g.lineWidth=5/s*1.2;g.lineCap='round';
+  g.beginPath();g.arc(0,0,26,Math.PI*.9,Math.PI*2.6);g.stroke();
+  g.beginPath();g.arc(0,0,12,Math.PI*1.1,Math.PI*2.4);g.stroke();
+  g.beginPath();g.arc(56,8,20,Math.PI*1.0,Math.PI*2.5);g.stroke();
+  g.beginPath();g.arc(56,8,8,Math.PI*1.2,Math.PI*2.3);g.stroke();
+  g.beginPath();g.moveTo(-26,4);g.bezierCurveTo(-60,40,40,46,110,30);g.stroke();
+  g.restore();}
+ // gloss: soft light band across the top of the lacquer
+ let gl=g.createLinearGradient(0,Y,0,Y+360);gl.addColorStop(0,'rgba(255,220,190,0.16)');gl.addColorStop(1,'rgba(255,220,190,0)');
+ g.fillStyle=gl;g.fillRect(0,0,1024,1024);
+ g.restore();
+ // tile rim highlight
+ g.save();rr(X+2,Y+2,W-4,W-4,R-2);g.lineWidth=3;let rim=g.createLinearGradient(0,Y,0,Y+W);rim.addColorStop(0,'rgba(255,215,180,0.35)');rim.addColorStop(.5,'rgba(255,215,180,0.04)');rim.addColorStop(1,'rgba(0,0,0,0.25)');g.strokeStyle=rim;g.stroke();g.restore();
+
+ // the moon gate
+ const cx=512,cy=500,MR=292;
+ // recess shadow around the gate
+ g.save();g.beginPath();g.arc(cx,cy+6,MR+30,0,7);g.fillStyle='rgba(10,4,3,0.35)';g.filter='blur(14px)';g.fill();g.restore();
+ // bronze-wood ring
+ g.save();g.beginPath();g.arc(cx,cy,MR+24,0,7);let br=g.createLinearGradient(cx-MR,cy-MR,cx+MR,cy+MR);
+ br.addColorStop(0,'#e2b27a');br.addColorStop(.35,'#a86b3c');br.addColorStop(.7,'#6e3f24');br.addColorStop(1,'#4a2416');g.fillStyle=br;g.fill();g.restore();
+ g.save();g.beginPath();g.arc(cx,cy,MR+22,0,7);g.lineWidth=2;g.strokeStyle='rgba(255,230,190,0.35)';g.stroke();g.restore();
+ // kaya wood inside
+ g.save();g.beginPath();g.arc(cx,cy,MR,0,7);g.clip();
+ let wd=g.createLinearGradient(cx-MR,cy-MR,cx+MR,cy+MR);wd.addColorStop(0,'#f2cb8e');wd.addColorStop(.55,'#dfa968');wd.addColorStop(1,'#c58a4f');
+ g.fillStyle=wd;g.fillRect(0,0,1024,1024);
+ // straight grain (masame)
+ for(let i=0;i<70;i++){const x0=cx-MR-40+rnd()*(MR*2+80),amp=2+rnd()*6,ph=rnd()*6,fr=.004+rnd()*.006,dark=rnd()<.62;
+  g.beginPath();for(let y=cy-MR-10;y<=cy+MR+10;y+=8){const x=x0+Math.sin(y*fr+ph)*amp+(y-cy)*0.06;y===cy-MR-10?g.moveTo(x,y):g.lineTo(x,y);}
+  g.strokeStyle=dark?`rgba(150,88,42,${.03+rnd()*.07})`:`rgba(255,226,175,${.04+rnd()*.08})`;g.lineWidth=dark?(2+rnd()*4):(3+rnd()*8);g.filter='blur(1.5px)';g.stroke();g.filter='none';}
+ // grid
+ const sp=150,off=sp/2;g.strokeStyle='rgba(42,26,18,0.78)';g.lineWidth=4;g.lineCap='butt';
+ for(let k=-2;k<=1;k++){const p=k*sp+off;g.beginPath();g.moveTo(cx+p,cy-MR);g.lineTo(cx+p,cy+MR);g.stroke();g.beginPath();g.moveTo(cx-MR,cy+p);g.lineTo(cx+MR,cy+p);g.stroke();}
+ // star point
+ g.beginPath();g.arc(cx+off+sp*-1+sp,cy+off,9,0,7);g.fillStyle='rgba(42,26,18,0.85)';
+ // inner shadow under the ring
+ let ish=g.createRadialGradient(cx,cy,MR*.78,cx,cy,MR);ish.addColorStop(0,'rgba(60,25,10,0)');ish.addColorStop(1,'rgba(60,25,10,0.42)');g.fillStyle=ish;g.fillRect(0,0,1024,1024);
+ // warm light from top-left
+ let lt=g.createRadialGradient(cx-140,cy-170,10,cx-140,cy-170,380);lt.addColorStop(0,'rgba(255,240,205,0.30)');lt.addColorStop(1,'rgba(255,240,205,0)');g.fillStyle=lt;g.fillRect(0,0,1024,1024);
+ let sh=g.createLinearGradient(cx-MR,cy-MR,cx+MR*.2,cy+MR*.2);sh.addColorStop(0,'rgba(255,248,225,0)');sh.addColorStop(.45,'rgba(255,248,225,0.13)');sh.addColorStop(.6,'rgba(255,248,225,0)');g.fillStyle=sh;g.fillRect(0,0,1024,1024);
+ // stones
+ function stone(x,y,col){const r=sp*0.49;
+  g.save();g.beginPath();g.ellipse(x+9,y+14,r*1.0,r*.96,0,0,7);g.fillStyle='rgba(40,16,6,0.55)';g.filter='blur(9px)';g.fill();g.restore();
+  g.save();g.beginPath();g.arc(x,y,r,0,7);g.clip();
+  let sg=g.createRadialGradient(x-r*.38,y-r*.42,r*.05,x,y,r*1.05);
+  if(col==='b'){sg.addColorStop(0,'#6c655f');sg.addColorStop(.28,'#34302c');sg.addColorStop(.75,'#141110');sg.addColorStop(1,'#090707');}
+  else{sg.addColorStop(0,'#ffffff');sg.addColorStop(.4,'#f6f0e5');sg.addColorStop(.85,'#ddd2bf');sg.addColorStop(1,'#c4b59c');}
+  g.fillStyle=sg;g.fillRect(x-r,y-r,2*r,2*r);
+  if(col==='w'){ // clam-shell growth lines
+   for(let i=1;i<9;i++){g.beginPath();g.arc(x+r*1.25,y+r*.9,r*(.55+i*.16),0,7);g.strokeStyle='rgba(150,130,100,0.025)';g.lineWidth=3;g.stroke();}}
+  // warm bounce light from the wood, lower right
+  let bl=g.createRadialGradient(x+r*.55,y+r*.6,0,x+r*.55,y+r*.6,r*.7);bl.addColorStop(0,col==='b'?'rgba(214,150,92,0.22)':'rgba(214,150,92,0.18)');bl.addColorStop(1,'rgba(214,150,92,0)');g.fillStyle=bl;g.fillRect(x-r,y-r,2*r,2*r);
+  g.restore();
+  // specular highlight: smooth and shiny
+  g.save();g.beginPath();g.ellipse(x-r*.36,y-r*.42,r*.26,r*.17,-0.7,0,7);g.fillStyle=col==='b'?'rgba(255,250,240,0.55)':'rgba(255,255,255,0.9)';g.filter='blur(5px)';g.fill();g.restore();
+  g.save();g.beginPath();g.ellipse(x-r*.4,y-r*.46,r*.1,r*.06,-0.7,0,7);g.fillStyle='rgba(255,255,255,0.85)';g.filter='blur(1.5px)';g.fill();g.restore();
+ }
+ stone(cx-off,cy+off,'b');stone(cx+off,cy-off,'w');
+ g.restore();
+ // seal 弈, vermilion, tilted, over the lower right
+ g.save();g.translate(742,770);g.rotate(-0.07);
+ g.shadowColor='rgba(0,0,0,0.35)';g.shadowBlur=8;g.shadowOffsetY=3;
+ rr(-62,-62,124,124,14);g.fillStyle='#b4441c';g.fill();g.shadowColor='transparent';
+ rr(-52,-52,104,104,8);g.lineWidth=5;g.strokeStyle='rgba(250,226,200,0.92)';g.stroke();
+ g.fillStyle='rgba(250,226,200,0.95)';g.font="86px 'Kaiti SC','STKaiti','Kai',serif";g.textAlign='center';g.textBaseline='middle';g.fillText('弈',0,4);
+ // worn stone-seal texture
+ g.globalCompositeOperation='destination-out';for(let i=0;i<70;i++){g.beginPath();g.arc(-62+rnd()*124,-62+rnd()*124,rnd()*2.6,0,7);g.fillStyle=`rgba(0,0,0,${.3+rnd()*.5})`;g.fill();}
+ g.restore();
+ document.body.innerHTML='<pre id=out>'+c.toDataURL('image/png')+'</pre>';
+}
+draw().catch(e=>{document.body.innerHTML='<pre id=out>ERR '+e+'</pre>'});
+</script></body></html>

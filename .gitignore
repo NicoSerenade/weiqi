@@ -1,0 +1,7 @@
+# built app (./build.sh makes it)
+Weiqi.app/
+# KataGo's two networks, about 95 MB each: see README.md for where to get them
+engine/models/*.bin.gz
+# original guqin recordings (the app uses the m4a copies in app/music/); urls.txt and meta.json say where they come from
+media-src/music/*.ogg
+.DS_Store

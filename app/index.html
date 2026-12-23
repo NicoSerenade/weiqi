@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Weiqi</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="panel-open">
+    <svg class="mountains" viewBox="0 0 1600 320" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <path class="far" d="M0 214 C70 196 112 150 168 132 C204 121 228 146 262 150 C300 155 330 104 378 92 C420 82 446 118 484 128 C532 140 566 160 620 156 C676 152 716 112 770 104 C812 98 846 130 884 140 C930 152 968 124 1016 112 C1060 101 1092 72 1138 70 C1180 68 1206 104 1242 120 C1290 141 1330 150 1380 146 C1432 142 1476 120 1524 126 C1556 130 1580 140 1600 146 L1600 320 L0 320 Z"/>
+        <path class="near" d="M0 262 C60 250 104 222 158 214 C214 206 250 236 302 238 C354 240 392 204 446 196 C498 188 534 220 590 228 C650 236 700 226 752 212 C808 197 850 176 904 178 C956 180 990 214 1044 226 C1098 238 1150 232 1204 216 C1254 201 1296 186 1348 190 C1404 194 1440 224 1494 232 C1534 238 1570 234 1600 228 L1600 320 L0 320 Z"/>
+    </svg>
+
+    <div class="shell">
+        <main class="stage">
+            <div class="board-wrap"><canvas id="board" aria-label="Go board"></canvas></div>
+            <p class="clockline" id="clockline"></p>
+            <p class="status" id="status" aria-live="polite"></p>
+        </main>
+
+        <aside class="panel" id="panel">
+            <header class="brand">
+                <span class="seal" aria-hidden="true"><span>圍</span><span>棋</span></span>
+                <div>
+                    <h1>Weiqi</h1>
+                    <p class="label">The game of surrounding</p>
+                </div>
+            </header>
+
+            <div class="tabs host-only" role="tablist">
+                <button type="button" data-tab="alone">Alone</button>
+                <button type="button" data-tab="friends">With friends</button>
+            </div>
+
+            <!-- In a room: who's here, the clocks, the links -->
+            <section class="room online-only" id="roomBox"></section>
+
+            <section class="now play-only">
+                <div class="turn" id="turn"></div>
+                <div class="caps" id="caps"></div>
+                <div class="lead" id="leadBox">
+                    <div class="bar"><span id="barFill"></span></div>
+                    <p id="leadText"></p>
+                </div>
+                <p class="feedback" id="feedback"></p>
+            </section>
+
+            <section class="actions play-only">
+                <button type="button" id="hintBtn" title="Hint (H)">Hint</button>
+                <button type="button" id="undoBtn" class="no-teacher" title="Undo (U)">Undo</button>
+                <button type="button" id="passBtn" class="no-teacher">Pass</button>
+                <button type="button" id="resignBtn">Resign</button>
+            </section>
+
+            <!-- Before opening a room -->
+            <section class="group friends-only" id="roomForm">
+                <h2>Open a room</h2>
+                <p class="sub">Your friend opens a link in any browser and plays here with you. A teacher can join too. KataGo stays on this Mac and helps everyone.</p>
+                <div class="row"><span>Board</span>
+                    <div class="seg" data-osetting="size"><button type="button" data-v="9">9</button><button type="button" data-v="13">13</button><button type="button" data-v="19">19</button></div>
+                </div>
+                <div class="row"><span>I play</span>
+                    <div class="seg" data-osetting="color"><button type="button" data-v="B">Black</button><button type="button" data-v="W">White</button></div>
+                </div>
+                <div class="row"><span>Handicap</span>
+                    <div class="seg" data-osetting="handicap"><button type="button" data-v="0">0</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button><button type="button" data-v="6">6</button><button type="button" data-v="9">9</button></div>
+                </div>
+                <div class="row"><span>Clock</span>
+                    <select id="timeSystem">
+                        <option value="byoyomi">Byo-yomi</option>
+                        <option value="fischer">Fischer</option>
+                        <option value="canadian">Canadian</option>
+                        <option value="absolute">Absolute</option>
+                        <option value="none">No clock</option>
+                    </select>
+                </div>
+                <div class="times">
+                    <label data-for="byoyomi fischer canadian absolute">Main time<input type="number" id="tMain" min="0" max="180"><i>min</i></label>
+                    <label data-for="byoyomi">Periods<input type="number" id="tPeriods" min="1" max="30"></label>
+                    <label data-for="byoyomi">Each period<input type="number" id="tPeriod" min="5" max="300"><i>s</i></label>
+                    <label data-for="canadian">Stones<input type="number" id="tStones" min="1" max="50"></label>
+                    <label data-for="canadian">In<input type="number" id="tCPeriod" min="1" max="30"><i>min</i></label>
+                    <label data-for="fischer">Added per move<input type="number" id="tInc" min="0" max="120"><i>s</i></label>
+                </div>
+                <p class="sub" id="timeNote"></p>
+                <button type="button" class="tag-btn" id="openRoom">Open the room</button>
+            </section>
+
+            <section class="group offline-only">
+                <h2>Opponent</h2>
+                <label class="level">
+                    <span class="level-head"><strong id="levelName"></strong><span id="levelNote"></span></span>
+                    <input type="range" id="level" min="0" max="13" step="1">
+                </label>
+            </section>
+
+            <section class="group aids play-only">
+                <h2>On the board</h2>
+                <label class="switch"><input type="checkbox" data-aid="score"><span></span>Who's ahead</label>
+                <label class="switch"><input type="checkbox" data-aid="feedback"><span></span>Feedback on moves</label>
+                <label class="switch"><input type="checkbox" data-aid="territory"><span></span>Territory <kbd>T</kbd></label>
+                <label class="switch"><input type="checkbox" data-aid="best"><span></span>Always show best moves</label>
+                <label class="switch"><input type="checkbox" data-aid="coords"><span></span>Coordinates</label>
+            </section>
+
+            <section class="group sound">
+                <h2>Sound</h2>
+                <label class="switch"><input type="checkbox" data-sound="stones"><span></span>Stones</label>
+                <div class="sound-row">
+                    <label class="switch"><input type="checkbox" data-sound="music"><span></span>Guqin</label>
+                    <input type="range" id="musicVol" min="0" max="100" aria-label="Music volume">
+                    <button type="button" class="next" id="nextTrack" title="Next piece (N)" aria-label="Next piece">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l8 6-8 6zM17 6v12"/></svg>
+                    </button>
+                </div>
+                <p class="now-playing" id="nowPlaying"></p>
+                <div class="sound-row">
+                    <label class="switch"><input type="checkbox" data-sound="nature"><span></span>Bamboo grove</label>
+                    <input type="range" id="natureVol" min="0" max="100" aria-label="Nature volume">
+                </div>
+            </section>
+
+            <section class="group newgame offline-only" id="newgame">
+                <h2>New game</h2>
+                <div class="row"><span>Board</span>
+                    <div class="seg" data-setting="size"><button type="button" data-v="9">9</button><button type="button" data-v="13">13</button><button type="button" data-v="19">19</button></div>
+                </div>
+                <div class="row"><span>I play</span>
+                    <div class="seg" data-setting="human"><button type="button" data-v="B">Black</button><button type="button" data-v="W">White</button></div>
+                </div>
+                <div class="row"><span>Handicap</span>
+                    <div class="seg" data-setting="handicap"><button type="button" data-v="0">0</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button><button type="button" data-v="6">6</button><button type="button" data-v="9">9</button></div>
+                </div>
+                <p class="sub" id="handicapNote"></p>
+                <button type="button" class="tag-btn" id="newBtn">Start a new game</button>
+            </section>
+
+            <section class="group online-only host-only">
+                <button type="button" class="tag-btn" id="closeRoom">Close the room</button>
+            </section>
+
+            <p class="keys"><kbd>S</kbd> panel · <kbd>H</kbd> hint · <kbd>U</kbd> undo · <kbd>M</kbd> music · <kbd>N</kbd> next piece</p>
+            <p class="credits">Guqin played by Charlie Huang (Wikimedia Commons, CC BY / BY-SA). Stones and bamboo grove: Freesound, CC0. Opponent: KataGo.</p>
+        </aside>
+    </div>
+
+    <button type="button" class="panel-toggle" id="panelToggle" title="Settings (S)" aria-label="Show or hide settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>
+    </button>
+    <span class="thinking" id="thinking" aria-hidden="true"></span>
+
+    <div class="over" id="over" hidden>
+        <div class="over-card">
+            <p class="label">Game over</p>
+            <p class="over-result" id="overResult"></p>
+            <p class="over-detail" id="overDetail"></p>
+            <div class="over-actions">
+                <button type="button" class="tag-btn" id="overNew">New game</button>
+                <button type="button" class="plain" id="overLook">Look at the board</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="rules.js"></script>
+    <script src="engine.js"></script>
+    <script src="view.js"></script>
+    <script src="music/tracks.js"></script>
+    <script src="sound.js"></script>
+    <script src="app.js"></script>
+    <script src="online.js"></script>
+</body>
+</html>
