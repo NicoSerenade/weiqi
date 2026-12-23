@@ -1,6 +1,7 @@
 // Weiqi room server. Runs inside the Mac app only while a room is open, listening on this Mac alone
 // (127.0.0.1). Friends reach it through a temporary Cloudflare tunnel address.
-// One room at a time: the host (the Mac app), one opponent and one teacher, each with a single-use invitation.
+// One room at a time. Either the host (the Mac app) plays, and invites one opponent and one teacher,
+// or the host teaches, and invites two players (p1 starts as Black). Each invitation works once.
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -183,7 +184,9 @@ function toPlay() { return cur().toPlay === BLACK ? 'B' : 'W'; }
 
 function createRoom(opts) {
     const n = [9, 13, 19].includes(opts.n) ? opts.n : 9;
+    const hostTeaches = opts.hostColor === 'T';
     const hc = opts.hostColor === 'W' ? 'W' : 'B';
+    const guests = hostTeaches ? ['p1', 'p2'] : ['opponent', 'teacher'];
     const handicap = Number.isInteger(opts.handicap) && opts.handicap >= 2 && opts.handicap <= 9 ? opts.handicap : 0;
     const setup = Array.isArray(opts.setup) ? opts.setup.filter(v => typeof v === 'string' && v.length <= 3).slice(0, 9) : [];
     const p0 = new Position(n);
@@ -194,29 +197,34 @@ function createRoom(opts) {
     room = {
         n, komi: handicap ? 0.5 : 7.5, setup, moves: [], positions: [p0], over: null, time,
         clocks: { B: freshClock(time), W: freshClock(time) }, started: false, turnStart: 0, scoring: false,
-        seats: { host: hc, opponent: other(hc) },
-        invites: { opponent: token(), teacher: token() },
-        secrets: { opponent: null, teacher: null },
-        joined: { opponent: false, teacher: false },
+        seats: hostTeaches ? { p1: 'B', p2: 'W' } : { host: hc, opponent: other(hc) },
+        teacherRole: hostTeaches ? 'host' : 'teacher',
+        invites: Object.fromEntries(guests.map(r => [r, token()])),
+        secrets: Object.fromEntries(guests.map(r => [r, null])),
+        joined: Object.fromEntries(guests.map(r => [r, false])),
         teach: [], undoAsk: null, analyses: new Map(),
     };
     for (const c of clients) if (c.role !== 'host') { c.ws.send({ t: 'closed' }); c.ws.close(); }
     return room;
 }
 
+// The game starts (and the clocks run) once every player seat is taken
+const allSeated = () => Object.keys(room.seats).every(r => r === 'host' || room.joined[r]);
+const isPlayer = role => !!room && Object.prototype.hasOwnProperty.call(room.seats, role);
+
 function stateFor(role) {
     const now = Date.now();
     return {
         t: 'state',
-        you: { role, color: role === 'teacher' ? null : room.seats[role] },
+        you: { role, color: room.seats[role] || null, teacher: role === room.teacherRole },
         game: { n: room.n, komi: room.komi, setup: room.setup, moves: room.moves, over: room.over },
         time: room.time, clocks: room.clocks, started: room.started, scoring: room.scoring,
         running: room.started && !room.over ? toPlay() : null,
         elapsed: room.started && !room.over ? now - room.turnStart : 0,
+        hostTeaches: room.teacherRole === 'host',
         players: {
-            host: { color: room.seats.host, online: ONLINE('host') },
-            opponent: { color: room.seats.opponent, online: ONLINE('opponent'), joined: room.joined.opponent },
-            teacher: { online: ONLINE('teacher'), joined: room.joined.teacher },
+            seats: Object.entries(room.seats).map(([r, c]) => ({ role: r, color: c, online: ONLINE(r), joined: r === 'host' || room.joined[r] })),
+            teacher: { role: room.teacherRole, online: ONLINE(room.teacherRole), joined: room.teacherRole === 'host' || room.joined[room.teacherRole] },
         },
         teach: room.teach, undoAsk: room.undoAsk,
     };
@@ -269,12 +277,12 @@ function handle(cl, m) {
     const role = cl.role;
     if (role === 'host' && m.t === 'create') {
         createRoom(m);
-        cl.ws.send({ t: 'invites', opponent: room.invites.opponent, teacher: room.invites.teacher });
+        cl.ws.send({ t: 'invites', ...room.invites });
         broadcast();
         return;
     }
     if (!room) return;
-    const player = role === 'host' || role === 'opponent';
+    const player = isPlayer(role);
     switch (m.t) {
         case 'move': if (player && typeof m.v === 'string' && m.v.length <= 4) play(role, m.v); break;
         case 'resign': if (player && room.started && !room.over) { const w = other(room.seats[role]); finish({ winner: w, result: `${w === 'B' ? 'Black' : 'White'} wins by resignation` }); } break;
@@ -286,7 +294,7 @@ function handle(cl, m) {
             break;
         case 'undo-cancel': if (room.undoAsk === role) { room.undoAsk = null; broadcast(); } break;
         case 'teach': {
-            if (role !== 'teacher' || !room.started || room.over || typeof m.v !== 'string') break;
+            if (role !== room.teacherRole || !room.started || room.over || typeof m.v !== 'string') break;
             const i = cur().fromVertex(m.v);
             if (i == null || i < 0 || cur().grid[i]) break;
             const at = room.teach.findIndex(s => s.v === m.v);
@@ -301,14 +309,15 @@ function handle(cl, m) {
                 for (const v of room.setup) { const i = p0.fromVertex(v); if (i != null && i >= 0) p0.grid[i] = BLACK; }
                 p0.toPlay = room.setup.length ? WHITE : BLACK;
                 Object.assign(room, { moves: [], positions: [p0], over: null, scoring: false, teach: [], undoAsk: null,
-                    clocks: { B: freshClock(room.time), W: freshClock(room.time) }, seats: { host: room.seats.opponent, opponent: room.seats.host },
-                    started: room.joined.opponent, turnStart: Date.now() });
+                    clocks: { B: freshClock(room.time), W: freshClock(room.time) },
+                    seats: Object.fromEntries(Object.entries(room.seats).map(([r, c]) => [r, other(c)])),
+                    started: allSeated(), turnStart: Date.now() });
                 room.analyses.clear();
                 armFlag();
                 broadcast();
             }
             break;
-        case 'teach-clear': if (role === 'teacher') { room.teach = []; broadcast(); } break;
+        case 'teach-clear': if (role === room.teacherRole) { room.teach = []; broadcast(); } break;
         case 'hint-request':
             if (Number.isInteger(m.k) && m.k === room.moves.length) for (const c of clients) if (c.role === 'host') c.ws.send({ t: 'hint-request', k: m.k });
             break;
@@ -331,17 +340,16 @@ function hello(cl, m) {
     if (m.t !== 'hello') return;
     let role = null;
     if (same(m.seat, HOST_SECRET)) role = 'host';
-    else if (room && same(m.seat, room.secrets.opponent || '')) role = 'opponent';
-    else if (room && same(m.seat, room.secrets.teacher || '')) role = 'teacher';
-    else if (room && typeof m.join === 'string') {
-        for (const r of ['opponent', 'teacher']) {
+    else if (room && typeof m.seat === 'string') role = Object.keys(room.secrets).find(r => same(m.seat, room.secrets[r] || '')) || null;
+    if (!role && room && typeof m.join === 'string') {
+        for (const r of Object.keys(room.invites)) {
             if (room.invites[r] && same(m.join, room.invites[r])) {
                 room.invites[r] = null; // the link works once
                 room.secrets[r] = token();
                 room.joined[r] = true;
                 role = r;
                 cl.ws.send({ t: 'seat', secret: room.secrets[r] });
-                if (r === 'opponent' && !room.started) { room.started = true; room.turnStart = Date.now(); armFlag(); }
+                if (isPlayer(r) && !room.started && allSeated()) { room.started = true; room.turnStart = Date.now(); armFlag(); }
                 break;
             }
         }

@@ -416,7 +416,7 @@ function render() {
     document.body.classList.toggle('panel-open', settings.panel);
     document.body.classList.toggle('online', mode === 'online');
     document.body.classList.toggle('guest', !eng.native);
-    document.body.classList.toggle('teacher', mode === 'online' && Online.role === 'teacher');
+    document.body.classList.toggle('teacher', mode === 'online' && Online.teacher);
     document.body.classList.toggle('tab-friends', eng.native && mode === 'offline' && settings.tab === 'friends');
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === (mode === 'online' ? 'friends' : settings.tab)));
     renderSoundPanel();
@@ -436,7 +436,7 @@ function render() {
     const ring = fb && fb.loss >= MISTAKE && fb.best && fb.best !== fb.played && fb.best !== 'pass';
     const lastMove = game.moves[at - 1];
     const myTurn = mode === 'online' ? Online.myTurn() : isHumanTurn();
-    const teaching = mode === 'online' && Online.role === 'teacher' && Online.started() && !game.over;
+    const teaching = mode === 'online' && Online.teacher && Online.started() && !game.over;
     view.pos = pos;
     view.layers = {
         last: lastMove ? pos.fromVertex(lastMove.v) : -1,
@@ -537,7 +537,7 @@ view.onPlay = boardClick;
 $('hintBtn').onclick = hint;
 $('undoBtn').onclick = undo;
 $('passBtn').onclick = pass;
-$('resignBtn').onclick = e => { if (mode === 'online' && Online.role === 'teacher') Online.clearTeach(); else arm(e.currentTarget, 'Sure?', resign); };
+$('resignBtn').onclick = e => { if (mode === 'online' && Online.teacher) Online.clearTeach(); else arm(e.currentTarget, 'Sure?', resign); };
 $('newBtn').onclick = e => {
     const playing = game && game.moves.length && !game.over;
     playing ? arm(e.currentTarget, 'This ends the game. Again?', newGame) : newGame();

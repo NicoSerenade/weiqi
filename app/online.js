@@ -1,4 +1,5 @@
-// Weiqi online: a room on this Mac (host) that a friend and a teacher join from a link in their browser.
+// Weiqi online: a room on this Mac (host) that friends join from a link in their browser.
+// Either the host plays (links: an opponent and a teacher) or the host teaches (links: two players).
 // The host's KataGo reads every position and sends what it sees to everyone in the room.
 'use strict';
 
@@ -12,7 +13,11 @@ const Online = (() => {
     const send = obj => { if (O.ws && O.ws.readyState === 1) O.ws.send(JSON.stringify(obj)); };
     const R = () => O.room;
     const started = () => !!(O.room && O.room.started);
-    const roleName = r => (r === 'teacher' ? 'The teacher' : r === O.role ? 'You' : 'Your opponent');
+    const teacher = () => (O.room ? !!O.room.you.teacher : O.role === 'teacher');
+    const hostTeaches = () => (O.room ? !!O.room.hostTeaches : O.isHost && settings.online.color === 'T');
+    const roleName = r => (r === O.role ? 'You' : 'Your opponent');
+    const seatOf = c => O.room && O.room.players.seats.find(p => p.color === c);
+    const playerLabel = r => (r === 'p1' ? 'Player 1' : r === 'p2' ? 'Player 2' : r === 'host' ? 'Host' : 'Guest');
 
     // ---------- connection ----------
     function connect(url, hello) {
@@ -64,7 +69,7 @@ const Online = (() => {
                 break;
             case 'closed': O.status = 'closed'; break;
             case 'replaced': O.status = 'replaced'; break;
-            case 'invites': O.invites = { opponent: m.opponent, teacher: m.teacher }; break;
+            case 'invites': { const { t, ...inv } = m; O.invites = inv; break; }
             case 'state': applyState(m); return;
             case 'analysis': {
                 if (!game || m.k > k()) return;
@@ -127,12 +132,13 @@ const Online = (() => {
 
     function openRoom() {
         if (!eng.native || mode === 'online') return;
-        Object.assign(O, { isHost: true, role: 'host', myColor: settings.online.color, status: 'starting', why: '', room: null, invites: null, url: null, local: null, created: false, closing: false, sent: -1, overShown: false });
+        const asTeacher = settings.online.color === 'T';
+        Object.assign(O, { isHost: true, role: 'host', myColor: asTeacher ? null : settings.online.color, status: 'starting', why: '', room: null, invites: null, url: null, local: null, created: false, closing: false, sent: -1, overShown: false });
         mode = 'online';
         epoch++; hintAt = -1; hintPending = -1; botThinking = false; engineMoves = null;
         $('over').hidden = true;
         const s = settings.online;
-        game = { n: s.size, komi: s.handicap >= 2 ? 0.5 : 7.5, human: s.color, setup: handicapPoints(s.size, s.handicap), moves: [], over: null };
+        game = { n: s.size, komi: s.handicap >= 2 ? 0.5 : 7.5, human: asTeacher ? 'B' : s.color, setup: handicapPoints(s.size, s.handicap), moves: [], over: null };
         analyses = [];
         rebuild();
         view.setup(game.n, settings.aids.coords);
@@ -216,7 +222,7 @@ const Online = (() => {
     function click(i) {
         if (!O.room || !game || game.over) return;
         const v = cur().toVertex(i);
-        if (O.role === 'teacher') { if (started()) send({ t: 'teach', v }); return; }
+        if (teacher()) { if (started()) send({ t: 'teach', v }); return; }
         if (!myTurn()) return;
         const r = cur().play(i, colorOf(O.myColor));
         if (r.error) { illegal(r.error); return; }
@@ -226,9 +232,9 @@ const Online = (() => {
     }
 
     function pass() { if (myTurn()) { O.sent = k(); send({ t: 'move', v: 'pass' }); render(); } }
-    function resign() { if (O.role !== 'teacher' && started() && !game.over) send({ t: 'resign' }); }
+    function resign() { if (!teacher() && started() && !game.over) send({ t: 'resign' }); }
     function undo() {
-        if (!O.room || O.role === 'teacher') return;
+        if (!O.room || teacher()) return;
         if (O.room.undoAsk === O.role) send({ t: 'undo-cancel' });
         else if (!O.room.undoAsk && game.moves.some(m => m.c === O.myColor)) send({ t: 'undo-ask' });
     }
@@ -269,18 +275,18 @@ const Online = (() => {
         }
         if (!O.room || !game) return ['Opening the room…', true];
         if (game.over) return [`${game.over.result}. ${overDetail(game.over)}`.trim(), true];
-        if (!O.room.started) return [O.isHost ? 'Waiting for your opponent to open the link' : 'Waiting for the game to start', true];
+        if (!O.room.started) return [!O.isHost ? 'Waiting for the game to start' : hostTeaches() ? 'Waiting for both players to open their links' : 'Waiting for your opponent to open the link', true];
         if (O.room.scoring) return ['Both passed. KataGo is counting…', true];
-        if (O.room.undoAsk && O.room.undoAsk !== O.role && O.role !== 'teacher') return [`${roleName(O.room.undoAsk)} asks to take back a move`, true];
+        if (O.room.undoAsk && O.room.undoAsk !== O.role && !teacher()) return [`${roleName(O.room.undoAsk)} asks to take back a move`, true];
         const last = game.moves[k() - 1];
-        if (O.role === 'teacher') return [`${colorName(cur().toPlay)} to play · click the board to suggest a move`, false];
+        if (teacher()) return [`${colorName(cur().toPlay)} to play · click the board to suggest a move`, false];
         if (myTurn()) return last && last.v === 'pass' ? ['Your opponent passed. Pass too to end the game and count.', true] : ['Your move', false];
         return ['Your opponent is thinking…', false];
     }
 
     function turnText() {
-        if (!started()) return 'Waiting for your opponent';
-        if (O.role === 'teacher') return `${colorName(cur().toPlay)} to play`;
+        if (!started()) return hostTeaches() ? 'Waiting for the players' : 'Waiting for your opponent';
+        if (teacher()) return `${colorName(cur().toPlay)} to play`;
         return myTurn() || (O.sent === k() && letterOf(cur().toPlay) === O.myColor) ? 'Your move' : 'Opponent to play';
     }
 
@@ -308,15 +314,12 @@ const Online = (() => {
     }
 
     function seatName(c) {
-        const r = O.room;
         if (O.myColor === c) return 'You';
-        if (O.role === 'teacher') return r.players.host.color === c ? 'Host' : 'Guest';
+        const p = seatOf(c);
+        if (teacher()) return p ? playerLabel(p.role) : '';
         return 'Opponent';
     }
-    function seatOnline(c) {
-        const r = O.room;
-        return r.players.host.color === c ? r.players.host.online : r.players.opponent.online;
-    }
+    function seatOnline(c) { const p = seatOf(c); return !!(p && p.online); }
 
     function renderClocks() {
         if (!O.room) return;
@@ -346,23 +349,29 @@ const Online = (() => {
                     + `<span class="dot ${seatOnline(c) ? 'on' : ''}" title="${seatOnline(c) ? 'Connected' : 'Not connected'}"></span>`
                     + `<span class="clk"><b data-clock="${c}"></b><small data-extra="${c}"></small></span></div>`;
             }
-            h += `<div class="seat teacher-seat"><span class="brush"></span><span class="who">Teacher</span><span class="dot ${r.players.teacher.online ? 'on' : ''}"></span>`
-                + `<span class="clk"><small>${r.players.teacher.joined ? (O.role === 'teacher' ? 'You' : 'Joined') : 'Not here'}</small></span></div>`;
+            const tch = r.players.teacher;
+            h += `<div class="seat teacher-seat"><span class="brush"></span><span class="who">Teacher</span><span class="dot ${tch.online ? 'on' : ''}"></span>`
+                + `<span class="clk"><small>${teacher() ? 'You' : r.hostTeaches ? 'The host' : tch.joined ? 'Joined' : 'Not here'}</small></span></div>`;
             h += '</div>';
-            if (r.undoAsk && r.undoAsk !== O.role && O.role !== 'teacher' && !game.over) {
+            if (r.undoAsk && r.undoAsk !== O.role && !teacher() && !game.over) {
                 h += `<div class="ask"><p>${roleName(r.undoAsk)} asks to take back the last move.</p><button type="button" class="small-btn" data-act="undo-yes">Allow</button><button type="button" class="small-btn ghost" data-act="undo-no">Decline</button></div>`;
             }
-            if (O.role === 'teacher') h += '<p class="sub">Click the board to place a teaching stone for the player to move; click it again to take it away. They vanish when a real move is played.</p>';
+            if (teacher()) h += '<p class="sub">Click the board to place a teaching stone for the player to move; click it again to take it away. They vanish when a real move is played.</p>';
         }
         if (O.isHost) {
             const inv = O.invites, link = t => O.url && t ? `${O.url}/#join=${t}` : '';
+            const joinedOf = who => !!(r && (who === 'teacher' ? r.players.teacher.joined : (r.players.seats.find(p => p.role === who) || {}).joined));
+            const colourOf = who => { const p = r && r.players.seats.find(x => x.role === who); return p ? (p.color === 'B' ? ', Black' : ', White') : ''; };
             const row = (label, who, tok) => {
-                const joined = r && r.players[who].joined;
+                const joined = joinedOf(who);
                 return `<div class="invite"><span>${label}</span>${joined ? '<em>Joined</em>'
                     : link(tok) ? `<button type="button" class="small-btn" data-act="copy" data-link="${esc(link(tok))}">Copy link</button>`
                     : '<em>Preparing…</em>'}</div>`;
             };
-            h += `<div class="invites"><p class="sub">Each link opens once, in one browser.</p>${row('For your opponent', 'opponent', inv && inv.opponent)}${row('For a teacher', 'teacher', inv && inv.teacher)}</div>`;
+            const rows = hostTeaches()
+                ? row(`For player 1${colourOf('p1')}`, 'p1', inv && inv.p1) + row(`For player 2${colourOf('p2')}`, 'p2', inv && inv.p2)
+                : row('For your opponent', 'opponent', inv && inv.opponent) + row('For a teacher', 'teacher', inv && inv.teacher);
+            h += `<div class="invites"><p class="sub">Each link opens once, in one browser.</p>${rows}</div>`;
         }
         box.innerHTML = h;
         renderClocks();
@@ -380,14 +389,14 @@ const Online = (() => {
     });
 
     function renderButtons() {
-        const teacher = O.role === 'teacher', over = !game || game.over;
+        const tch = teacher(), over = !game || game.over;
         $('hintBtn').disabled = !started() || over;
         $('passBtn').disabled = !myTurn();
-        $('undoBtn').disabled = teacher || !started() || over || !(O.room.undoAsk === O.role || (!O.room.undoAsk && game.moves.some(m => m.c === O.myColor)));
+        $('undoBtn').disabled = tch || !started() || over || !(O.room.undoAsk === O.role || (!O.room.undoAsk && game.moves.some(m => m.c === O.myColor)));
         $('undoBtn').textContent = O.room && O.room.undoAsk === O.role ? 'Asked…' : 'Undo';
         const rb = $('resignBtn');
-        if (!rb.classList.contains('armed')) rb.textContent = teacher ? 'Clear' : 'Resign';
-        rb.disabled = teacher ? !(O.room && O.room.teach.length) : (!started() || over);
+        if (!rb.classList.contains('armed')) rb.textContent = tch ? 'Clear' : 'Resign';
+        rb.disabled = tch ? !(O.room && O.room.teach.length) : (!started() || over);
     }
 
     // ---------- the form to open a room ----------
@@ -421,7 +430,7 @@ const Online = (() => {
     renderForm();
 
     return {
-        get role() { return O.role; }, get myColor() { return O.myColor; },
+        get role() { return O.role; }, get myColor() { return O.myColor; }, get teacher() { return teacher(); },
         started, myTurn, click, pass, resign, undo, rematch, clearTeach, requestHint, teachStones,
         statusText, turnText, renderPanel, renderButtons, startGuest,
         engineReady: () => { engineMoves = null; hostWork(); },
