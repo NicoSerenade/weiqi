@@ -230,8 +230,14 @@ function stateFor(role) {
     };
 }
 
+// KataGo's suggested moves go only to the teacher (and the host, whose Mac computed them);
+// the players get the score and the territory without them
+function analysisFor(role, msg) {
+    if (role === room.teacherRole || role === 'host') return msg;
+    return { ...msg, data: { ...msg.data, moves: [] } };
+}
+
 function broadcast() { if (room) for (const c of clients) if (c.role) c.ws.send(stateFor(c.role)); }
-function sendAll(msg) { for (const c of clients) if (c.role) c.ws.send(msg); }
 
 function finish(over) {
     room.over = over; room.scoring = false; room.undoAsk = null;
@@ -318,14 +324,14 @@ function handle(cl, m) {
             }
             break;
         case 'teach-clear': if (role === room.teacherRole) { room.teach = []; broadcast(); } break;
-        case 'hint-request':
-            if (Number.isInteger(m.k) && m.k === room.moves.length) for (const c of clients) if (c.role === 'host') c.ws.send({ t: 'hint-request', k: m.k });
+        case 'hint-request': // only the teacher asks for hints
+            if (role === room.teacherRole && Number.isInteger(m.k) && m.k === room.moves.length) for (const c of clients) if (c.role === 'host') c.ws.send({ t: 'hint-request', k: m.k });
             break;
         case 'analysis':
             if (role === 'host' && Number.isInteger(m.k) && m.k >= 0 && m.k <= room.moves.length && m.data && typeof m.data === 'object') {
                 const msg = { t: 'analysis', k: m.k, data: m.data, deep: !!m.deep };
                 room.analyses.set(m.k, msg);
-                sendAll(msg);
+                for (const c of clients) if (c.role) c.ws.send(analysisFor(c.role, msg));
             }
             break;
         case 'result':
@@ -361,7 +367,7 @@ function hello(cl, m) {
     cl.ws.send({ t: 'welcome', role });
     if (room) {
         cl.ws.send(stateFor(role));
-        for (const k of [room.moves.length - 1, room.moves.length]) { const a = room.analyses.get(k); if (a) cl.ws.send(a); }
+        for (const k of [room.moves.length - 1, room.moves.length]) { const a = room.analyses.get(k); if (a) cl.ws.send(analysisFor(role, a)); }
     }
     broadcast();
 }

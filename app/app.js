@@ -330,10 +330,12 @@ function backToOffline() {
 }
 
 // ---------- hints ----------
+// With friends, only the teacher sees KataGo's suggestions; the players play on their own
+const onlinePlayer = () => mode === 'online' && !Online.teacher;
 function hintVisible() {
     if (!game || game.over) return false;
     if (mode === 'offline') return isHumanTurn() && !twoPlayers();
-    return Online.started();
+    return Online.started() && Online.teacher;
 }
 
 function hint() {
@@ -373,7 +375,7 @@ function viewerColor() { // whose moves get feedback and whose lead is "yours"
 function feedbackHTML(f) {
     if (!f) return '';
     const who = viewerColor() && f.color === viewerColor() ? 'Your' : `${colorName(f.color)}'s`;
-    const better = f.best && f.best !== f.played && f.best !== 'pass' ? ` Better was <strong>${esc(f.best)}</strong>.` : '';
+    const better = !onlinePlayer() && f.best && f.best !== f.played && f.best !== 'pass' ? ` Better was <strong>${esc(f.best)}</strong>.` : '';
     const mv = `<strong>${esc(f.played)}</strong>`;
     if (f.best === f.played) return ['good', `${who} ${mv} was KataGo's first choice.`];
     if (f.loss < 0.6) return ['good', `${who} ${mv}: a good move.`];
@@ -417,6 +419,7 @@ function render() {
     document.body.classList.toggle('online', mode === 'online');
     document.body.classList.toggle('guest', !eng.native);
     document.body.classList.toggle('teacher', mode === 'online' && Online.teacher);
+    document.body.classList.toggle('online-player', onlinePlayer());
     document.body.classList.toggle('tab-friends', eng.native && mode === 'offline' && settings.tab === 'friends');
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === (mode === 'online' ? 'friends' : settings.tab)));
     renderSoundPanel();
@@ -433,7 +436,7 @@ function render() {
     const hintsOn = hintVisible() && (aids.best || hintAt === at) && analyses[at];
     const hints = hintsOn ? analyses[at].moves.filter(m => m.v !== 'pass').slice(0, 3).map(m => ({ i: pos.fromVertex(m.v) })).filter(h => h.i != null) : null;
     const fb = aids.feedback ? feedbackFor(viewerColor()) : null;
-    const ring = fb && fb.loss >= MISTAKE && fb.best && fb.best !== fb.played && fb.best !== 'pass';
+    const ring = !onlinePlayer() && fb && fb.loss >= MISTAKE && fb.best && fb.best !== fb.played && fb.best !== 'pass';
     const lastMove = game.moves[at - 1];
     const myTurn = mode === 'online' ? Online.myTurn() : isHumanTurn();
     const teaching = mode === 'online' && Online.teacher && Online.started() && !game.over;

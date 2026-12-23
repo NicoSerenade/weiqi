@@ -243,6 +243,7 @@ const Online = (() => {
     function rematch() { if (O.isHost) send({ t: 'rematch' }); $('over').hidden = true; }
 
     function requestHint(at) {
+        if (!teacher()) return;
         hintPending = at;
         if (O.isHost) hostHint(at); else send({ t: 'hint-request', k: at });
         render();
@@ -390,7 +391,7 @@ const Online = (() => {
 
     function renderButtons() {
         const tch = teacher(), over = !game || game.over;
-        $('hintBtn').disabled = !started() || over;
+        $('hintBtn').disabled = !tch || !started() || over;
         $('passBtn').disabled = !myTurn();
         $('undoBtn').disabled = tch || !started() || over || !(O.room.undoAsk === O.role || (!O.room.undoAsk && game.moves.some(m => m.c === O.myColor)));
         $('undoBtn').textContent = O.room && O.room.undoAsk === O.role ? 'Asked…' : 'Undo';

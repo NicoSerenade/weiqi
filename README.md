@@ -22,7 +22,7 @@ A quiet Go board for the Mac, with two modes:
 2. After 10 to 30 seconds two links appear: **For your opponent** and **For a teacher**, or, if you chose Teacher, **For player 1, Black** and **For player 2, White** (two friends play and you teach from the Mac). "Copy link" and send each one (WhatsApp, email).
 3. Each link opens once, in one browser. After that it says "Joined" and nobody else can use it. The person can reload or come back in the same browser.
 4. Clocks: byo-yomi, Fischer, Canadian, absolute, or none. The clock starts when both players are in.
-5. Everyone can press Hint (KataGo at full strength, deeper search). Undo asks the other player. Pass, resign, and a rematch with colours swapped.
+5. Only the teacher gets KataGo's help: Hint (full strength, deeper search), best moves, the mistake ring and "Better was…". The players see who's ahead and how good their moves were, never what to play. Undo asks the other player. Pass, resign, and a rematch with colours swapped.
 6. The teacher (a guest, or you) can't play real moves. Their clicks place translucent stones with a vermilion edge, in the colour of the player to move; they disappear with the next real move.
 7. **Close the room** (or quit the app) and the links stop working for good.
 
