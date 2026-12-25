@@ -257,17 +257,17 @@ class BoardView {
         }
 
         if (L.hints) {
-            L.hints.forEach((h, k) => {
-                if (h.i < 0 || pos.grid[h.i]) return;
-                const [x, y] = this.xy(h.i), r = cell * 0.3;
-                g.fillStyle = k === 0 ? '#c9622f' : 'rgba(232, 167, 126, 0.92)';
+            for (const h of L.hints) {
+                if (h.i < 0 || pos.grid[h.i]) continue;
+                const [x, y] = this.xy(h.i), r = cell * 0.4, text = `+${Math.round(h.gain)}`;
+                g.fillStyle = h.best ? '#c9622f' : 'rgba(232, 167, 126, 0.92)';
                 g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
                 g.strokeStyle = 'rgba(42, 31, 24, 0.6)'; g.lineWidth = 1; g.stroke();
-                g.fillStyle = k === 0 ? '#fbf1e4' : '#46261a';
-                g.font = `600 ${r * 1.15}px Lora, Georgia, serif`;
+                g.fillStyle = h.best ? '#fbf1e4' : '#46261a';
+                g.font = `600 ${r * (text.length > 2 ? 0.92 : 1.1)}px Lora, Georgia, serif`;
                 g.textAlign = 'center'; g.textBaseline = 'middle';
-                g.fillText(String(k + 1), x, y + r * 0.05);
-            });
+                g.fillText(text, x, y + r * 0.05);
+            }
         }
 
         if (L.ghostColor && this.hover >= 0 && !pos.grid[this.hover]) {

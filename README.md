@@ -2,7 +2,7 @@
 
 A quiet Go board for the Mac, with two modes:
 - **Alone** (offline): you play against KataGo, which can imitate a human of any rank, from 20 kyu to 9 dan, or play at full strength. No internet needed.
-- **With friends** (online): the app opens a room on this Mac and gives two single-use links, one for an opponent and one for a teacher. They play from their browser; KataGo (on this Mac) helps everyone.
+- **With friends** (online): the app opens a room on this Mac. Each link lets one person in, up to seven people. Inside, everyone chooses to play Black, to play White, or to be a teacher, and can change without leaving. They use their browser; KataGo runs on this Mac.
 
 ## Open it
 - Applications → **Weiqi**. To keep it in the Dock: right-click its icon while it's open → Options → Keep in Dock.
@@ -11,27 +11,35 @@ A quiet Go board for the Mac, with two modes:
 ## Using it
 - Click an intersection to play. Your game is saved; it comes back when you reopen the app.
 - **S** (or the small icon top right, or Esc) shows or hides the panel. Hidden, you see only the board.
-- **H** hint (KataGo's three favourite moves, 1 is best) · **U** or ⌘Z undo · **T** territory · ⇧⌘P pass · ⌘N new game.
+- **H** hint: every point that matters now, with how many points it gains over not playing there (+10). The darkest is KataGo's first choice; points worth less than 60% of it stay hidden (`HINT_SHARE` in `app/app.js`) · **U** or ⌘Z undo · **T** territory · ⇧⌘P pass · ⌘N new game.
 - The opponent's level changes at once, even mid-game. Board size, colour and handicap apply when you start a new game.
 - The game ends when both players pass in a row; KataGo counts it with Chinese rules (komi 7.5, or 0.5 with handicap).
 - **M** mutes or brings back the music and the bamboo grove · **N** next guqin piece. Volumes are in the panel's Sound section.
 - A dashed ring appears only after a real mistake (3 points or more), on the point that was better.
 
+## Alone, with teachers watching
+1. While you play KataGo: panel → **Teacher** → **Invite a teacher**. After 10 to 30 seconds, **Copy a link** and send it. Each click makes a new link, for one more teacher. Your game goes on as it was.
+2. Teachers open it in a browser, see every move, undo and new game, and click to place translucent teaching stones with a vermilion edge, which appear on your board. They vanish when a real move is played.
+3. Teachers see KataGo's feedback on your moves and can ask for hints; those hints don't show on your board.
+4. **Stop sharing**, opening a room with friends, or quitting the app ends the links. The game stays on your Mac.
+
 ## With friends
-1. Panel → **With friends**. Choose board, **I am** (Black, White or Teacher), handicap and clock, then **Open a room**.
-2. After 10 to 30 seconds two links appear: **For your opponent** and **For a teacher**, or, if you chose Teacher, **For player 1, Black** and **For player 2, White** (two friends play and you teach from the Mac). "Copy link" and send each one (WhatsApp, email).
-3. Each link opens once, in one browser. After that it says "Joined" and nobody else can use it. The person can reload or come back in the same browser.
-4. Clocks: byo-yomi, Fischer, Canadian, absolute, or none. The clock starts when both players are in.
-5. Only the teacher gets KataGo's help: Hint (full strength, deeper search), best moves, the mistake ring and "Better was…". The players see who's ahead and how good their moves were, never what to play. Undo asks the other player. Pass, resign, and a rematch with colours swapped.
-6. The teacher (a guest, or you) can't play real moves. Their clicks place translucent stones with a vermilion edge, in the colour of the player to move; they disappear with the next real move.
-7. **Close the room** (or quit the app) and the links stop working for good.
+1. Panel → **With friends**. Choose board, handicap and clock, then **Open the room**.
+2. After 10 to 30 seconds, **Copy a link** and send it. Click again for each person: every click makes a new link, and each link lets one person in, once. Up to seven people, you included: two players and five teachers.
+3. Inside, everyone sets **I am**: Black, White or Teacher, and a name if they like. A seat is free when nobody has it or its player has left. Roles can change at any time, even in the middle of a game: the game and its clock wait until both seats are taken again.
+4. A person can reload, or open their link again in the same browser, and keeps their place.
+5. Clocks: byo-yomi, Fischer, Canadian, absolute, or none. The clock starts with the first move.
+6. Only teachers get KataGo's help: Hint (full strength, deeper search), best moves, the mistake ring and "Better was…". Players, and anyone still choosing, see who's ahead and how good the moves were, never what to play. Undo asks the other player.
+7. Teachers can't play real moves. Their clicks place translucent stones with a vermilion edge, in the colour of the player to move; they disappear with the next real move.
+8. The host starts the next game, with the same people: **Play again, colours swapped** when a game ends, or **Next game** in the panel, with another board, handicap or clock.
+9. **Close the room** (or quit the app) and the links stop working for good.
 
 How it works: a small server (`server/server.mjs`, Node) listens only on this Mac (127.0.0.1). A Cloudflare quick tunnel (`cloudflared`, no account) gives it a random temporary https address. Only the board is reachable through it, never your files; the address dies when the room closes.
 
 ## What's in this folder
 - `app/`: the board itself (HTML, CSS, JavaScript). `view.js` draws the board and stones, `app.js` runs the game, `rules.js` the rules, `engine.js` talks to KataGo.
 - `app/online.js`: the "With friends" mode; `app/sound.js`: stones, music and ambience; `app/music/`: 10 guqin pieces; `app/sounds/`: stone clicks and the bamboo grove.
-- `server/server.mjs`: the room server (rules, seats, single-use links, clocks).
+- `server/server.mjs`: the room server (rules, people and roles, single-use links, clocks).
 - `media-src/`: the original downloads of the music, kept for reference.
 - `mac/`: the Mac window (`main.swift`) and the icon (`icon.png`, drawn by `icon.html`).
 - `STYLE.md`: the look and sound; `CLAUDE.md`: rules for Claude when working here.

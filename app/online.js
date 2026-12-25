@@ -1,23 +1,24 @@
 // Weiqi online: a room on this Mac (host) that friends join from a link in their browser.
-// Either the host plays (links: an opponent and a teacher) or the host teaches (links: two players).
-// The host's KataGo reads every position and sends what it sees to everyone in the room.
+// Every link lets one person in. Inside, each one chooses Black, White or teacher, and can change without leaving.
+// Or the host plays KataGo alone, as always, and teachers watch from a link ("sharing"):
+// the game stays on this Mac, and the room only mirrors it.
+// The host's KataGo reads every position and sends what it sees to everyone; only teachers get its suggestions.
 'use strict';
 
 const Online = (() => {
     const O = {
-        isHost: false, role: null, myColor: null, status: 'off', why: '',
-        room: null, receivedAt: 0, invites: null, url: null, local: null,
+        isHost: false, myColor: null, status: 'off', why: '',
+        room: null, receivedAt: 0, url: null, local: null,
         ws: null, retry: null, seat: null, created: false, closing: false, sent: -1, overShown: false,
+        sharing: false, sharedGame: '', sharedLooks: [], hintFor: -1,
     };
 
     const send = obj => { if (O.ws && O.ws.readyState === 1) O.ws.send(JSON.stringify(obj)); };
-    const R = () => O.room;
     const started = () => !!(O.room && O.room.started);
-    const teacher = () => (O.room ? !!O.room.you.teacher : O.role === 'teacher');
-    const hostTeaches = () => (O.room ? !!O.room.hostTeaches : O.isHost && settings.online.color === 'T');
-    const roleName = r => (r === O.role ? 'You' : 'Your opponent');
-    const seatOf = c => O.room && O.room.players.seats.find(p => p.color === c);
-    const playerLabel = r => (r === 'p1' ? 'Player 1' : r === 'p2' ? 'Player 2' : r === 'host' ? 'Host' : 'Guest');
+    const teacher = () => !!(O.room && O.room.you.teacher);
+    const seatOf = c => O.room && O.room.seats[c];
+    const others = () => (O.room ? O.room.people.filter(p => p.id !== O.room.you.id) : []);
+    const nameAt = c => (seatOf(c) ? seatOf(c).name : colorName(c));
 
     // ---------- connection ----------
     function connect(url, hello) {
@@ -49,14 +50,16 @@ const Online = (() => {
         if (evt.state === 'local') { O.local = evt; connect(`ws://127.0.0.1:${evt.port}/ws`, { seat: evt.secret }); }
         else if (evt.state === 'public') { O.url = evt.url.replace(/\/$/, ''); render(); }
         else if (evt.state === 'error') { O.status = 'error'; O.why = evt.why || ''; render(); }
-        else if (evt.state === 'stopped' && mode === 'online' && !O.closing) { O.status = 'error'; O.why = 'stopped'; render(); }
+        else if (evt.state === 'stopped' && (mode === 'online' || O.sharing) && !O.closing) { O.status = 'error'; O.why = 'stopped'; render(); }
     };
 
     function onMsg(m) {
         switch (m.t) {
             case 'welcome':
-                O.role = m.role; O.status = 'ready';
-                if (O.isHost && !O.created) { O.created = true; send(createMessage()); }
+                O.status = 'ready';
+                if (O.isHost && !O.created) { O.created = true; send(O.sharing ? { t: 'create', vsAI: true, n: game.n, hostColor: game.human } : { t: 'create', hostColor: settings.online.color, ...boardMessage() }); }
+                if (settings.online.name) send({ t: 'name', name: settings.online.name });
+                O.sharedGame = ''; O.sharedLooks = []; // send the game again after a lost connection
                 break;
             case 'seat':
                 O.seat = m.secret;
@@ -65,20 +68,21 @@ const Online = (() => {
                 break;
             case 'denied':
                 O.status = 'denied'; O.why = m.why;
-                if (!O.isHost && m.why !== 'used') { try { localStorage.removeItem('weiqi.seat'); } catch {} }
+                if (!O.isHost && m.why !== 'used' && m.why !== 'full') { try { localStorage.removeItem('weiqi.seat'); } catch {} }
                 break;
             case 'closed': O.status = 'closed'; break;
             case 'replaced': O.status = 'replaced'; break;
-            case 'invites': { const { t, ...inv } = m; O.invites = inv; break; }
-            case 'state': applyState(m); return;
+            case 'invite': eng.post({ type: 'copy', text: `${O.url}/#join=${m.token}` }); return;
+            case 'state': if (O.sharing) { O.room = m; break; } applyState(m); return;
             case 'analysis': {
+                if (O.sharing) return; // it came from here
                 if (!game || m.k > k()) return;
                 const old = analyses[m.k];
                 if (!old || m.deep || !old.deep) analyses[m.k] = Object.assign(m.data, { deep: !!m.deep });
                 if (m.deep && hintPending === m.k) hintPending = -1;
                 break;
             }
-            case 'hint-request': if (O.isHost) hostHint(m.k); return;
+            case 'hint-request': if (O.sharing) shareHint(m.k); else if (O.isHost) hostHint(m.k); return;
             default: return;
         }
         render();
@@ -90,10 +94,14 @@ const Online = (() => {
         const moves = m.game.moves;
         const appended = sameGame && moves.length === prev.length + 1 && prev.every((x, i) => x.c === moves[i].c && x.v === moves[i].v);
         const unchanged = sameGame && moves.length === prev.length && prev.every((x, i) => x.c === moves[i].c && x.v === moves[i].v);
+        const taught = teacher(), had = O.room && O.room.you.role;
         O.room = m; O.receivedAt = Date.now();
-        O.myColor = m.you.color; O.role = m.you.role;
+        O.myColor = m.you.color;
+        if (had !== m.you.role) { hintAt = -1; hintPending = -1; O.sent = -1; }
+        if (taught && !m.you.teacher && !O.isHost) analyses.forEach(a => { a.moves = []; a.passB = null; }); // players don't keep the hints
+        if (O.isHost && m.you.role && settings.online.color !== m.you.role) { settings.online.color = m.you.role; saveSettings(); }
         if (!sameGame) { analyses = []; epoch++; }
-        else if (!appended && !unchanged) { analyses = analyses.slice(0, Math.min(analyses.length, moves.length + 1)); epoch++; hintAt = -1; }
+        else if (!appended && !unchanged) { analyses = analyses.slice(0, Math.min(analyses.length, moves.length + 1)); epoch++; hintAt = -1; hintPending = -1; }
         game = { n: m.game.n, komi: m.game.komi, setup: m.game.setup.slice(), moves: moves.map(x => ({ c: x.c, v: x.v })), over: m.game.over, human: O.myColor || 'B' };
         if (appended) {
             const before = cur(), mv = moves[moves.length - 1], i = before.fromVertex(mv.v), r = i == null ? {} : before.play(i, colorOf(mv.c));
@@ -102,7 +110,7 @@ const Online = (() => {
                 if (i >= 0) { view.placed(i); Sound.stone((r.taken || []).length > 0); }
                 if (r.taken && r.taken.length) view.removed(r.taken, -colorOf(mv.c));
             } else rebuild();
-            hintAt = -1;
+            hintAt = -1; hintPending = -1;
         } else if (!unchanged) rebuild();
         if (!sameGame) view.setup(game.n, settings.aids.coords);
         O.sent = -1;
@@ -114,15 +122,16 @@ const Online = (() => {
 
     function overDetail(over) {
         const counted = over.counted ? ' Counted with Chinese rules.' : '';
-        if (!O.myColor || !over.winner) return counted.trim();
-        return (over.winner === O.myColor ? 'You win.' : 'Well played.') + counted;
+        const me = O.room.you.id, p = over.players || {}; // whoever played it, even if they changed seats since
+        if (!over.winner || O.room.vsAI || (p.B !== me && p.W !== me)) return counted.trim();
+        return (p[over.winner] === me ? 'You win.' : 'Well played.') + counted;
     }
 
     // ---------- the host: open and close the room ----------
-    function createMessage() {
+    function boardMessage() {
         const s = settings.online, t = s.time;
         return {
-            t: 'create', n: s.size, hostColor: s.color, handicap: s.handicap, setup: handicapPoints(s.size, s.handicap),
+            n: s.size, handicap: s.handicap, setup: handicapPoints(s.size, s.handicap),
             time: {
                 system: t.system, main: Math.round(t.main * 60e3), periods: t.periods, stones: t.stones, inc: Math.round(t.inc * 1e3),
                 period: t.system === 'canadian' ? Math.round(t.cperiod * 60e3) : Math.round(t.period * 1e3),
@@ -132,13 +141,13 @@ const Online = (() => {
 
     function openRoom() {
         if (!eng.native || mode === 'online') return;
-        const asTeacher = settings.online.color === 'T';
-        Object.assign(O, { isHost: true, role: 'host', myColor: asTeacher ? null : settings.online.color, status: 'starting', why: '', room: null, invites: null, url: null, local: null, created: false, closing: false, sent: -1, overShown: false });
+        if (O.sharing) stopSharing();
+        Object.assign(O, { isHost: true, myColor: null, status: 'starting', why: '', room: null, url: null, local: null, created: false, closing: false, sent: -1, overShown: false });
         mode = 'online';
         epoch++; hintAt = -1; hintPending = -1; botThinking = false; engineMoves = null;
         $('over').hidden = true;
         const s = settings.online;
-        game = { n: s.size, komi: s.handicap >= 2 ? 0.5 : 7.5, human: asTeacher ? 'B' : s.color, setup: handicapPoints(s.size, s.handicap), moves: [], over: null };
+        game = { n: s.size, komi: s.handicap >= 2 ? 0.5 : 7.5, human: s.color === 'W' ? 'W' : 'B', setup: handicapPoints(s.size, s.handicap), moves: [], over: null };
         analyses = [];
         rebuild();
         view.setup(game.n, settings.aids.coords);
@@ -146,15 +155,84 @@ const Online = (() => {
         render();
     }
 
-    function closeRoom() {
+    function shutRoom() {
         O.closing = true;
         clearTimeout(O.retry);
-        if (O.ws) { try { O.ws.close(); } catch {} O.ws = null; }
+        if (O.ws) { const ws = O.ws; O.ws = null; try { ws.close(); } catch {} }
         eng.post({ type: 'online-stop' });
-        Object.assign(O, { isHost: false, role: null, myColor: null, status: 'off', room: null, invites: null, url: null, local: null });
+        Object.assign(O, { isHost: false, myColor: null, status: 'off', room: null, url: null, local: null, sharing: false });
+    }
+
+    function closeRoom() {
+        shutRoom();
         settings.tab = 'friends'; saveSettings();
         backToOffline();
     }
+
+    // ---------- alone against KataGo, with a teacher watching ----------
+    function startSharing() {
+        if (!eng.native || mode !== 'offline' || O.sharing || !game) return;
+        Object.assign(O, { isHost: true, sharing: true, status: 'starting', why: '', room: null, url: null, local: null, created: false, closing: false, sharedGame: '', sharedLooks: [], hintFor: -1 });
+        eng.post({ type: 'online-start' });
+        render();
+    }
+    function stopSharing() { shutRoom(); render(); }
+
+    // Runs after every render: sends whatever changed in the game, and what KataGo saw
+    function share() {
+        renderTeacherBox();
+        if (!O.sharing || !O.created || !O.ws || O.ws.readyState !== 1 || !game) return;
+        const o = game.over, resigned = o && (o.resigned || /resigned/.test(o.detail || ''));
+        const msg = {
+            t: 'sync', n: game.n, komi: game.komi, setup: game.setup, moves: game.moves, hostColor: game.human,
+            over: o ? { result: o.result + (resigned ? ' by resignation' : ''), counted: /Counted/.test(o.detail || '') } : null,
+        };
+        const sig = JSON.stringify(msg);
+        if (sig !== O.sharedGame) { O.sharedGame = sig; send(msg); }
+        for (let j = Math.max(0, k() - 2); j <= k(); j++) {
+            const a = analyses[j];
+            if (a && O.sharedLooks[j] !== a) { O.sharedLooks[j] = a; send({ t: 'analysis', k: j, data: a, deep: !!a.deep }); }
+        }
+    }
+
+    // The teacher asks for a hint: the answer goes to the teacher, without showing it on this board
+    function shareHint(at) {
+        if (at !== k() || !isHumanTurn() || !engineReady() || O.hintFor === at || (analyses[at] && analyses[at].deep)) return;
+        const my = epoch;
+        O.hintFor = at;
+        deepAnalyze(at).then(a => { if (my === epoch) analyses[at] = a; }).catch(engineError)
+            .finally(() => { O.hintFor = -1; render(); });
+    }
+
+    function renderTeacherBox() {
+        const on = O.sharing, here = others().filter(p => p.online && p.id !== 'ai'), left = others().some(p => !p.online);
+        const names = here.map(p => p.name).join(', ');
+        $('teacherNote').textContent = !on ? 'A teacher opens a link, watches this game and places teaching stones on the board. You can invite up to five.'
+            : O.status === 'error' ? (/stopped/.test(O.why) ? 'The link stopped working. Stop sharing and invite again.' : errorText(O.why))
+            : here.length ? 'Stones with a vermilion edge are theirs. They vanish when a real move is played.'
+            : left ? 'Your teacher left. The same browser can come back, or copy a new link.'
+            : 'Each link lets one teacher in. You can keep playing meanwhile.';
+        $('teacherLink').hidden = !on || O.status === 'error';
+        $('teacherHere').textContent = here.length ? `Here: ${names}` : 'For a teacher';
+        $('copyTeacher').hidden = !O.url;
+        $('teacherState').hidden = !!O.url;
+        const b = $('inviteTeacher');
+        if (!b.classList.contains('armed')) b.textContent = on ? 'Stop sharing' : 'Invite a teacher';
+    }
+
+    // Every click makes a new link, for one more person
+    function copyLink(e) {
+        const b = e.currentTarget;
+        send({ t: 'invite' });
+        b.textContent = 'Copied'; clearTimeout(b._c); b._c = setTimeout(() => { b.textContent = 'Copy a link'; }, 1600);
+    }
+    $('copyTeacher').onclick = copyLink;
+    $('copyInvite').onclick = copyLink;
+    $('inviteTeacher').onclick = e => {
+        if (!O.sharing) startSharing();
+        else if (others().some(p => p.online && p.id !== 'ai')) arm(e.currentTarget, 'The link will stop. Sure?', stopSharing);
+        else stopSharing();
+    };
 
     // ---------- the host's KataGo works for everyone ----------
     let chain = Promise.resolve();
@@ -184,8 +262,8 @@ const Online = (() => {
                 return;
             }
             if (game.over || analyses[at]) return;
-            const tp = letterOf(positions[at].toPlay);
-            const a = parseAnalysis(await eng.cmd(`kata-search_analyze ${tp} ownership true rootInfo true`), game.n, tp);
+            const search = look(letterOf(positions[at].toPlay)), pass = passLook(at), a = await search;
+            a.passB = await pass;
             if (my === epoch) send({ t: 'analysis', k: at, data: a });
         });
     }
@@ -207,7 +285,7 @@ const Online = (() => {
         O.isHost = false;
         try { O.seat = localStorage.getItem('weiqi.seat'); } catch {}
         const m = location.hash.match(/join=([\w-]{16,64})/);
-        if (m) { O.status = 'connecting'; connect(guestUrl(), { join: m[1] }); }
+        if (m) { O.status = 'connecting'; connect(guestUrl(), { join: m[1], seat: O.seat }); } // someone who comes back with a used link keeps their place
         else if (O.seat) { O.status = 'connecting'; connect(guestUrl(), { seat: O.seat }); }
         else O.status = 'nolink';
         render();
@@ -232,14 +310,21 @@ const Online = (() => {
     }
 
     function pass() { if (myTurn()) { O.sent = k(); send({ t: 'move', v: 'pass' }); render(); } }
-    function resign() { if (!teacher() && started() && !game.over) send({ t: 'resign' }); }
+    function resign() { if (O.myColor && started() && !game.over) send({ t: 'resign' }); }
     function undo() {
-        if (!O.room || teacher()) return;
-        if (O.room.undoAsk === O.role) send({ t: 'undo-cancel' });
+        if (!O.room || !O.myColor) return;
+        if (O.myColor && O.room.undoAsk === O.myColor) send({ t: 'undo-cancel' });
         else if (!O.room.undoAsk && game.moves.some(m => m.c === O.myColor)) send({ t: 'undo-ask' });
     }
     function answerUndo(ok) { send({ t: 'undo-answer', ok }); }
     function clearTeach() { send({ t: 'teach-clear' }); }
+    function chooseRole(b) {
+        const want = b.dataset.v, r = O.room;
+        if (!r || r.you.role === want) return;
+        const go = () => send({ t: 'role', role: want });
+        if (O.myColor && r.started && game.moves.length && !game.over) arm(b, 'Sure?', go); else go(); // don't leave a game by accident
+    }
+    function newRoomGame() { send({ t: 'new-game', ...boardMessage() }); }
     function rematch() { if (O.isHost) send({ t: 'rematch' }); $('over').hidden = true; }
 
     function requestHint(at) {
@@ -250,7 +335,7 @@ const Online = (() => {
     }
 
     function teachStones() {
-        if (!O.room || !game) return null;
+        if (!O.room || !game || O.room.game.n !== game.n || O.room.game.moves.length !== k()) return null;
         return O.room.teach.map(s => ({ i: cur().fromVertex(s.v), c: colorOf(s.c) })).filter(s => s.i != null);
     }
 
@@ -268,7 +353,7 @@ const Online = (() => {
             case 'starting': return ['Opening the room…', true];
             case 'error': return [errorText(O.why), true];
             case 'connecting': return ['Joining the room…', true];
-            case 'denied': return [O.why === 'used' ? 'This invitation was already used. Ask for a new link.' : 'This room is closed.', true];
+            case 'denied': return [O.why === 'used' ? 'This invitation was already used. Ask for a new link.' : O.why === 'full' ? 'The room is full. Try again when someone leaves.' : 'This room is closed.', true];
             case 'closed': return ['The host closed the room.', true];
             case 'replaced': return ['This seat was opened on another device.', true];
             case 'reconnecting': return ['Connection lost. Reconnecting…', true];
@@ -276,18 +361,22 @@ const Online = (() => {
         }
         if (!O.room || !game) return ['Opening the room…', true];
         if (game.over) return [`${game.over.result}. ${overDetail(game.over)}`.trim(), true];
-        if (!O.room.started) return [!O.isHost ? 'Waiting for the game to start' : hostTeaches() ? 'Waiting for both players to open their links' : 'Waiting for your opponent to open the link', true];
+        if (!O.room.you.role) return ['Choose what you are: Black, White or teacher', true];
+        if (!O.room.started) {
+            const free = ['B', 'W'].filter(c => !seatOf(c));
+            return [free.length === 2 ? 'Waiting for two players' : `Waiting for someone to play ${colorName(free[0])}`, true];
+        }
         if (O.room.scoring) return ['Both passed. KataGo is counting…', true];
-        if (O.room.undoAsk && O.room.undoAsk !== O.role && !teacher()) return [`${roleName(O.room.undoAsk)} asks to take back a move`, true];
+        if (O.room.undoAsk && O.myColor && O.room.undoAsk !== O.myColor) return [`${nameAt(O.room.undoAsk)} asks to take back a move`, true];
         const last = game.moves[k() - 1];
         if (teacher()) return [`${colorName(cur().toPlay)} to play · click the board to suggest a move`, false];
-        if (myTurn()) return last && last.v === 'pass' ? ['Your opponent passed. Pass too to end the game and count.', true] : ['Your move', false];
-        return ['Your opponent is thinking…', false];
+        if (myTurn()) return last && last.v === 'pass' ? ['Your opponent passed. Pass too to end the game and count.', true] : [!k() && O.room.time.system !== 'none' ? 'Your move · the clock starts when you play' : 'Your move', false];
+        return [`${nameAt(letterOf(cur().toPlay))} is thinking…`, false];
     }
 
     function turnText() {
-        if (!started()) return hostTeaches() ? 'Waiting for the players' : 'Waiting for your opponent';
-        if (teacher()) return `${colorName(cur().toPlay)} to play`;
+        if (!started()) return 'Waiting for players';
+        if (!O.myColor) return `${colorName(cur().toPlay)} to play`;
         return myTurn() || (O.sent === k() && letterOf(cur().toPlay) === O.myColor) ? 'Your move' : 'Opponent to play';
     }
 
@@ -296,7 +385,7 @@ const Online = (() => {
     function clock(c) {
         const r = O.room; if (!r || r.time.system === 'none') return null;
         const t = r.time, kk = r.clocks[c];
-        const e = r.running === c ? r.elapsed + (Date.now() - O.receivedAt) : 0;
+        const e = r.running === c ? r.elapsed + (Date.now() - O.receivedAt) : r.turn === c ? r.elapsed : 0; // a waiting clock keeps what it had
         switch (t.system) {
             case 'absolute': return { main: mmss(kk.main - e), low: kk.main - e < 30e3 };
             case 'fischer': return { main: mmss(kk.main - e), extra: `+${t.inc / 1000}s`, low: kk.main - e < 20e3 };
@@ -313,14 +402,6 @@ const Online = (() => {
         }
         return null;
     }
-
-    function seatName(c) {
-        if (O.myColor === c) return 'You';
-        const p = seatOf(c);
-        if (teacher()) return p ? playerLabel(p.role) : '';
-        return 'Opponent';
-    }
-    function seatOnline(c) { const p = seatOf(c); return !!(p && p.online); }
 
     function renderClocks() {
         if (!O.room) return;
@@ -341,41 +422,47 @@ const Online = (() => {
     setInterval(() => { if (mode === 'online' && O.room && O.room.running) renderClocks(); }, 250);
 
     function renderPanel() {
-        const box = $('roomBox'), r = O.room;
+        const r = O.room, you = r && r.you;
+        const label = p => `${esc(p.name)}${p.id === you.id ? ' <small>(you)</small>' : ''}`;
+        const dot = p => `<span class="dot ${p.online ? 'on' : ''}" title="${p.online ? 'Connected' : 'Not connected'}"></span>`;
         let h = '';
         if (r) {
             h += '<div class="seats">';
             for (const c of ['B', 'W']) {
-                h += `<div class="seat" data-c="${c}"><i class="chip ${c === 'B' ? 'b' : 'w'}"></i><span class="who">${seatName(c)}</span>`
-                    + `<span class="dot ${seatOnline(c) ? 'on' : ''}" title="${seatOnline(c) ? 'Connected' : 'Not connected'}"></span>`
+                const p = seatOf(c);
+                h += `<div class="seat" data-c="${c}"><i class="chip ${c === 'B' ? 'b' : 'w'}"></i><span class="who${p ? '' : ' free'}">${p ? label(p) : 'Free'}</span>${p ? dot(p) : ''}`
                     + `<span class="clk"><b data-clock="${c}"></b><small data-extra="${c}"></small></span></div>`;
             }
-            const tch = r.players.teacher;
-            h += `<div class="seat teacher-seat"><span class="brush"></span><span class="who">Teacher</span><span class="dot ${tch.online ? 'on' : ''}"></span>`
-                + `<span class="clk"><small>${teacher() ? 'You' : r.hostTeaches ? 'The host' : tch.joined ? 'Joined' : 'Not here'}</small></span></div>`;
+            const rest = r.people.filter(p => p.role !== 'B' && p.role !== 'W' && p.online);
+            rest.forEach((p, j) => {
+                h += `<div class="seat${j ? '' : ' teacher-seat'}"><span class="${p.role ? 'brush' : 'brush none'}"></span><span class="who">${label(p)}</span>${dot(p)}`
+                    + `<span class="clk"><small>${p.role ? 'Teacher' : 'Choosing…'}</small></span></div>`;
+            });
             h += '</div>';
-            if (r.undoAsk && r.undoAsk !== O.role && !teacher() && !game.over) {
-                h += `<div class="ask"><p>${roleName(r.undoAsk)} asks to take back the last move.</p><button type="button" class="small-btn" data-act="undo-yes">Allow</button><button type="button" class="small-btn ghost" data-act="undo-no">Decline</button></div>`;
+            if (r.undoAsk && O.myColor && r.undoAsk !== O.myColor && !game.over) {
+                h += `<div class="ask"><p>${esc(nameAt(r.undoAsk))} asks to take back the last move.</p><button type="button" class="small-btn" data-act="undo-yes">Allow</button><button type="button" class="small-btn ghost" data-act="undo-no">Decline</button></div>`;
             }
             if (teacher()) h += '<p class="sub">Click the board to place a teaching stone for the player to move; click it again to take it away. They vanish when a real move is played.</p>';
         }
-        if (O.isHost) {
-            const inv = O.invites, link = t => O.url && t ? `${O.url}/#join=${t}` : '';
-            const joinedOf = who => !!(r && (who === 'teacher' ? r.players.teacher.joined : (r.players.seats.find(p => p.role === who) || {}).joined));
-            const colourOf = who => { const p = r && r.players.seats.find(x => x.role === who); return p ? (p.color === 'B' ? ', Black' : ', White') : ''; };
-            const row = (label, who, tok) => {
-                const joined = joinedOf(who);
-                return `<div class="invite"><span>${label}</span>${joined ? '<em>Joined</em>'
-                    : link(tok) ? `<button type="button" class="small-btn" data-act="copy" data-link="${esc(link(tok))}">Copy link</button>`
-                    : '<em>Preparing…</em>'}</div>`;
-            };
-            const rows = hostTeaches()
-                ? row(`For player 1${colourOf('p1')}`, 'p1', inv && inv.p1) + row(`For player 2${colourOf('p2')}`, 'p2', inv && inv.p2)
-                : row('For your opponent', 'opponent', inv && inv.opponent) + row('For a teacher', 'teacher', inv && inv.teacher);
-            h += `<div class="invites"><p class="sub">Each link opens once, in one browser.</p>${rows}</div>`;
-        }
-        box.innerHTML = h;
+        $('roomBox').innerHTML = h;
         renderClocks();
+
+        // who I am: a seat is free when nobody has it, or when its player is gone
+        $('roleBox').hidden = !r;
+        $('roleRow').hidden = !!(r && r.vsAI);
+        document.querySelectorAll('#roleSeg button').forEach(b => {
+            const v = b.dataset.v, s = v === 'T' ? null : seatOf(v), taken = !!(s && s.online && s.id !== you.id);
+            b.classList.toggle('on', !!you && you.role === v);
+            b.disabled = taken;
+            b.title = taken ? `${s.name} is playing ${colorName(v)}` : '';
+        });
+        $('roleNote').textContent = !r || r.vsAI ? '' : you.role ? 'You can change at any time. Only teachers see KataGo\'s hints.' : 'Choose to begin. Only teachers see KataGo\'s hints.';
+        if (document.activeElement !== $('myName')) $('myName').value = settings.online.name;
+        $('myName').placeholder = you ? (r.people.find(p => p.id === you.id) || {}).name || '' : '';
+
+        // the host's links and the next game
+        $('copyInvite').hidden = !O.url; $('inviteState').hidden = !!O.url;
+        $('peopleCount').textContent = r ? `${r.people.filter(p => p.online).length} of ${r.max} here` : '';
         $('overNew').hidden = !O.isHost;
         $('overNew').textContent = O.isHost ? 'Play again, colours swapped' : 'New game';
     }
@@ -393,19 +480,23 @@ const Online = (() => {
         const tch = teacher(), over = !game || game.over;
         $('hintBtn').disabled = !tch || !started() || over;
         $('passBtn').disabled = !myTurn();
-        $('undoBtn').disabled = tch || !started() || over || !(O.room.undoAsk === O.role || (!O.room.undoAsk && game.moves.some(m => m.c === O.myColor)));
-        $('undoBtn').textContent = O.room && O.room.undoAsk === O.role ? 'Asked…' : 'Undo';
+        $('undoBtn').disabled = tch || !started() || over || !O.myColor || !(O.room.undoAsk === O.myColor || (!O.room.undoAsk && game.moves.some(m => m.c === O.myColor)));
+        $('undoBtn').textContent = O.myColor && O.room && O.room.undoAsk === O.myColor ? 'Asked…' : 'Undo';
         const rb = $('resignBtn');
         if (!rb.classList.contains('armed')) rb.textContent = tch ? 'Clear' : 'Resign';
-        rb.disabled = tch ? !(O.room && O.room.teach.length) : (!started() || over);
+        rb.disabled = tch ? !(O.room && O.room.teach.length) : (!started() || over || !O.myColor);
     }
 
     // ---------- the form to open a room ----------
     function renderForm() {
-        const s = settings.online, t = s.time;
+        const s = settings.online, t = s.time, inRoom = mode === 'online', b = $('openRoom');
+        $('roomFormTitle').textContent = inRoom ? 'Next game' : 'Open a room';
+        $('roomFormNote').textContent = inRoom ? 'Everyone stays in the room, in the same seats.' : 'Friends join from a link in any browser. Inside, each one chooses to play or to be a teacher, and can change between games.';
+        if (!b.classList.contains('armed')) b.textContent = inRoom ? 'Start a new game' : 'Open the room';
+        b.disabled = inRoom && !O.room;
         document.querySelectorAll('.seg[data-osetting]').forEach(seg => seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', String(s[seg.dataset.osetting]) === b.dataset.v)));
         $('timeSystem').value = t.system;
-        for (const [id, key] of [['tMain', 'main'], ['tPeriods', 'periods'], ['tPeriod', 'period'], ['tStones', 'stones'], ['tCPeriod', 'cperiod'], ['tInc', 'inc']]) $(id).value = t[key];
+        for (const [id, key] of [['tMain', 'main'], ['tPeriods', 'periods'], ['tPeriod', 'period'], ['tStones', 'stones'], ['tCPeriod', 'cperiod'], ['tInc', 'inc']]) if (document.activeElement !== $(id)) $(id).value = t[key];
         document.querySelectorAll('[data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(t.system); });
         const notes = {
             none: 'No clock: take all the time you like.',
@@ -419,21 +510,31 @@ const Online = (() => {
     document.querySelectorAll('.seg[data-osetting]').forEach(seg => seg.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         const key = seg.dataset.osetting;
-        settings.online[key] = key === 'color' ? b.dataset.v : +b.dataset.v;
+        settings.online[key] = +b.dataset.v;
         saveSettings(); renderForm();
     }));
     $('timeSystem').onchange = e => { settings.online.time.system = e.target.value; saveSettings(); renderForm(); };
     for (const [id, key, lo, hi] of [['tMain', 'main', 0, 180], ['tPeriods', 'periods', 1, 30], ['tPeriod', 'period', 5, 300], ['tStones', 'stones', 1, 50], ['tCPeriod', 'cperiod', 1, 30], ['tInc', 'inc', 0, 120]]) {
         $(id).onchange = e => { const v = Math.min(hi, Math.max(lo, +e.target.value || lo)); settings.online.time[key] = v; saveSettings(); renderForm(); };
     }
-    $('openRoom').onclick = openRoom;
+    $('openRoom').onclick = e => {
+        if (mode !== 'online') openRoom();
+        else if (game && game.moves.length && !game.over) arm(e.currentTarget, 'This ends the game. Again?', newRoomGame);
+        else newRoomGame();
+    };
+    $('roleSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) chooseRole(b); });
+    $('myName').onchange = e => { settings.online.name = e.target.value.trim().slice(0, 20); saveSettings(); send({ t: 'name', name: settings.online.name }); };
+    $('myName').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
     $('closeRoom').onclick = e => arm(e.currentTarget, 'Close it for everyone?', closeRoom);
     renderForm();
 
     return {
-        get role() { return O.role; }, get myColor() { return O.myColor; }, get teacher() { return teacher(); },
+        get myColor() { return O.myColor; }, get teacher() { return teacher(); },
+        // whose moves the teacher follows when the other side is KataGo
+        get student() { const s = O.room && O.room.vsAI && O.room.seats; return s ? (s.B.id === 'host' ? 'B' : 'W') : null; },
+        share, startSharing, stopSharing,
         started, myTurn, click, pass, resign, undo, rematch, clearTeach, requestHint, teachStones,
-        statusText, turnText, renderPanel, renderButtons, startGuest,
+        statusText, turnText, renderForm, renderPanel, renderButtons, startGuest,
         engineReady: () => { engineMoves = null; hostWork(); },
     };
 })();

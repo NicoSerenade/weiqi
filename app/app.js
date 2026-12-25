@@ -20,13 +20,15 @@ const LEVELS = [
 ];
 // How many positions KataGo looks at: [after each move at a human level, at full strength, for a hint]
 const VISITS = { 9: [300, 800, 1200], 13: [200, 500, 900], 19: [120, 400, 700] };
+const PASS_VISITS = 60; // enough to know who'd be ahead after a pass
 const MISTAKE = 3; // points lost before the board marks the better move
+const HINT_SHARE = 0.6; // a hint shows every point worth at least this share of the best one
 
 const DEFAULTS = {
     size: 9, human: 'B', handicap: 0, level: 2, panel: true, tab: 'alone',
     aids: { score: true, feedback: true, territory: false, best: false, coords: true },
     sound: { stones: true, music: true, nature: true, musicVol: 0.45, natureVol: 0.35 },
-    online: { size: 19, color: 'B', handicap: 0, time: { system: 'byoyomi', main: 10, periods: 5, period: 30, stones: 15, cperiod: 5, inc: 10 } },
+    online: { size: 19, color: 'B', name: '', handicap: 0, time: { system: 'byoyomi', main: 10, periods: 5, period: 30, stones: 15, cperiod: 5, inc: 10 } },
 };
 
 const $ = id => document.getElementById(id);
@@ -126,27 +128,48 @@ async function syncEngine() {
 }
 const gameKey = () => `${game.n}|${game.komi}|${game.setup.join(',')}`;
 
+// One look at a position with KataGo's own full-strength judgement. The human level has to be off for it:
+// with it on, KataGo orders the moves (and weighs who's ahead) by what a player of that rank would choose.
+// The commands are queued together, so a move played meanwhile can't slip in between.
+function look(color, visits, wide) {
+    const n = game.n, set = c => eng.cmd(`kata-set-param ${c}`).catch(() => {});
+    set('humanSLChosenMoveProp 0');
+    if (visits) set(`maxVisits ${visits}`);
+    if (wide) { set('wideRootNoise 0.04'); set('rootDesiredPerChildVisitsCoeff 2'); } // steadier numbers for the other points
+    const search = eng.cmd(`kata-search_analyze ${color} ownership true rootInfo true`);
+    if (wide) { set('wideRootNoise 0'); set('rootDesiredPerChildVisitsCoeff 0'); }
+    levelCommands().forEach(c => eng.cmd(c).catch(() => {}));
+    return search.then(text => parseAnalysis(text, n, color));
+}
+
+// Who would be ahead if the player to move passed: what a move is worth is counted from here
+function passLook(at) {
+    const tp = letterOf(positions[at].toPlay);
+    return look(tp === 'B' ? 'W' : 'B', PASS_VISITS).then(a => a.leadB, () => null);
+}
+
 // The deepest look KataGo gives: used for hints, whatever the opponent's level
 async function deepAnalyze(at) {
     const tp = letterOf(positions[at].toPlay), v = VISITS[game.n] || VISITS[19];
-    await eng.cmd(`kata-set-param maxVisits ${v[2]}`);
-    try {
-        const text = await eng.cmd(`kata-search_analyze ${tp} ownership true rootInfo true`);
-        const a = parseAnalysis(text, game.n, tp);
-        a.deep = true;
-        return a;
-    } finally {
-        levelCommands().filter(c => /maxVisits/.test(c)).forEach(c => eng.cmd(c).catch(() => {}));
-    }
+    const known = analyses[at] && analyses[at].passB;
+    const search = look(tp, v[2], true), pass = known != null ? known : passLook(at);
+    const a = await search;
+    a.passB = await pass;
+    a.deep = true;
+    return a;
 }
 
 async function analyze(my) {
     if (!engineReady() || game.over) return;
-    const at = k(), tp = letterOf(cur().toPlay);
+    const at = k(), search = look(letterOf(cur().toPlay)), pass = passLook(at);
     try {
-        const text = await eng.cmd(`kata-search_analyze ${tp} ownership true rootInfo true`);
+        const a = await search;
         if (my !== epoch) return; // positions[at] stays the same until an undo or a new game
-        if (!(analyses[at] && analyses[at].deep)) analyses[at] = parseAnalysis(text, game.n, tp);
+        if (!(analyses[at] && analyses[at].deep)) analyses[at] = a;
+        render();
+        const passB = await pass;
+        if (my !== epoch || passB == null || analyses[at].passB != null) return;
+        analyses[at] = { ...analyses[at], passB };
         render();
     } catch (e) { engineError(e); }
 }
@@ -355,6 +378,17 @@ function hint() {
     }
 }
 
+// The points that matter now, and how many points each one gains over passing (not playing there)
+function hintPoints(a, pos) {
+    if (!a.moves.length || a.moves[0].v === 'pass') return [];
+    const s = pos.toPlay === BLACK ? 1 : -1, worth = m => s * (m.leadB - a.passB), best = worth(a.moves[0]);
+    return a.moves
+        // a single visit is only a first impression; and nothing is worth more than KataGo's first choice
+        .filter((m, j) => m.v !== 'pass' && (j === 0 || m.visits > 1))
+        .map((m, j) => ({ i: pos.fromVertex(m.v), gain: Math.min(worth(m), best), best: j === 0 }))
+        .filter(h => h.i != null && pos.play(h.i).pos && h.gain >= Math.max(0.5, best * HINT_SHARE));
+}
+
 // ---------- feedback: how much the last move of a colour cost ----------
 function feedbackFor(color) {
     const m = game.moves;
@@ -424,6 +458,7 @@ function render() {
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === (mode === 'online' ? 'friends' : settings.tab)));
     renderSoundPanel();
     if (mode === 'online') Online.renderPanel();
+    Online.renderForm();
     if (!game) {
         const [st, loud] = statusText();
         $('status').textContent = st; $('status').classList.toggle('loud', loud);
@@ -433,9 +468,9 @@ function render() {
 
     // board
     const showOwn = (aids.territory || game.over) && a && a.own;
-    const hintsOn = hintVisible() && (aids.best || hintAt === at) && analyses[at];
-    const hints = hintsOn ? analyses[at].moves.filter(m => m.v !== 'pass').slice(0, 3).map(m => ({ i: pos.fromVertex(m.v) })).filter(h => h.i != null) : null;
-    const fb = aids.feedback ? feedbackFor(viewerColor()) : null;
+    const hintsOn = hintVisible() && (aids.best || hintAt === at) && analyses[at] && analyses[at].passB != null;
+    const hints = hintsOn ? hintPoints(analyses[at], pos) : null;
+    const fb = aids.feedback ? feedbackFor(viewerColor() || Online.student) : null;
     const ring = !onlinePlayer() && fb && fb.loss >= MISTAKE && fb.best && fb.best !== fb.played && fb.best !== 'pass';
     const lastMove = game.moves[at - 1];
     const myTurn = mode === 'online' ? Online.myTurn() : isHumanTurn();
@@ -446,14 +481,15 @@ function render() {
         own: showOwn ? a.own : null,
         hints,
         mark: ring && !hints ? pos.fromVertex(fb.best) : -1,
-        teach: mode === 'online' ? Online.teachStones() : null,
+        teach: Online.teachStones(),
         ghostColor: teaching ? pos.toPlay : myTurn ? (twoPlayers() ? pos.toPlay : colorOf(viewerColor())) : 0,
         ghostTeach: teaching,
     };
     view.draw();
 
     // status line
-    const [st, loud] = statusText();
+    const nothing = hints && !hints.length && hintAt === at && analyses[at].deep;
+    const [st, loud] = nothing ? ['No move gains anything now. You can pass.', true] : statusText();
     const status = $('status');
     status.textContent = st;
     status.classList.toggle('loud', loud);
@@ -512,6 +548,8 @@ function render() {
     $('handicapNote').textContent = settings.handicap >= 2
         ? `Black starts with ${settings.handicap} stones; White gets 0.5 komi.`
         : 'Black plays first; White gets 7.5 komi. Chinese rules.';
+
+    if (mode === 'offline') Online.share();
 }
 
 // ---------- sound panel ----------

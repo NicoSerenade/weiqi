@@ -120,6 +120,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .seg button { border: 0; background: transparent; padding: 5px 10px; font-size: 13.5px; min-width: 30px; }
 .seg button + button { border-left: 1px solid rgba(232, 167, 126, .2); }
 .seg button:hover { background: rgba(232, 167, 126, .1); }
+.seg button:disabled { opacity: .35; cursor: default; }
 .seg button.on { background: var(--peach); color: var(--deep); font-weight: 600; }
 .sub { margin: -2px 0 0; font-size: 12.5px; color: var(--soft); }
 .sub:empty { display: none; }
@@ -149,7 +150,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 /* ---------- modes: alone, with friends, in a room ---------- */
 .online-only, .friends-only { display: none !important; }
 body.online .online-only { display: grid !important; }
-body.tab-friends .friends-only { display: grid !important; }
+body.tab-friends .friends-only, body.online:not(.guest) #roomForm { display: grid !important; }
+#roleBox[hidden], .row[hidden], .small-btn[hidden] { display: none !important; }
 body.online .offline-only, body.tab-friends .offline-only, body.tab-friends .play-only { display: none !important; }
 body.guest .host-only { display: none !important; }
 body.teacher .no-teacher { display: none !important; }
@@ -179,6 +181,9 @@ body.online .tabs button:not(.on) { opacity: .4; cursor: default; }
 .seat .clk b.low { color: #f0936a; }
 .seat .clk small { font-size: 11.5px; color: var(--soft); }
 .teacher-seat { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 9px; border-radius: 0; }
+.seat .who small { font: 12px var(--sans); color: var(--soft); }
+.seat .who.free { color: var(--soft); font-style: italic; }
+.brush.none { border-color: rgba(232, 167, 126, .35); border-style: dashed; }
 .brush { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--vermilion); opacity: .9; }
 .ask { padding: 12px 14px; border-radius: 12px; background: rgba(201, 98, 47, .18); }
 .ask p { margin: 0 0 8px; color: var(--ivory); }
@@ -189,6 +194,7 @@ body.online .tabs button:not(.on) { opacity: .4; cursor: default; }
 .invites { display: grid; gap: 8px; }
 .invites .sub { margin: 0; }
 .invite { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14.5px; }
+.invite[hidden] { display: none; }
 .invite em { font-style: normal; font-size: 13px; color: var(--soft); }
 
 .clockline { margin: 0; display: none; gap: 22px; justify-content: center; font: 500 16px var(--serif); color: var(--soft); font-variant-numeric: tabular-nums; }
@@ -199,10 +205,11 @@ body.online.panel-open .clockline { display: none; }
 .clockline .chip { width: 11px; height: 11px; border-width: 1px; }
 
 /* ---------- the room form ---------- */
-select, .times input { font: inherit; font-size: 14px; color: var(--ivory); background: var(--deep); border: 1px solid rgba(232, 167, 126, .35); border-radius: 9px; padding: 5px 8px; }
+select, .times input, #myName { font: inherit; font-size: 14px; color: var(--ivory); background: var(--deep); border: 1px solid rgba(232, 167, 126, .35); border-radius: 9px; padding: 5px 8px; }
 select { padding-right: 26px; -webkit-appearance: none; appearance: none; cursor: pointer;
     background-image: linear-gradient(45deg, transparent 50%, var(--peach) 50%), linear-gradient(135deg, var(--peach) 50%, transparent 50%);
     background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
+#myName { width: 150px; }
 .times { display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .times label { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--soft); }
 .times input { width: 58px; text-align: right; }

@@ -36,6 +36,18 @@
 
             <!-- In a room: who's here, the clocks, the links -->
             <section class="room online-only" id="roomBox"></section>
+            <section class="group online-only" id="roleBox">
+                <div class="row" id="roleRow"><span>I am</span>
+                    <div class="seg" id="roleSeg"><button type="button" data-v="B">Black</button><button type="button" data-v="W">White</button><button type="button" data-v="T">Teacher</button></div>
+                </div>
+                <p class="sub" id="roleNote"></p>
+                <label class="row"><span>My name</span><input type="text" id="myName" maxlength="20" autocomplete="off" spellcheck="false"></label>
+            </section>
+            <section class="group online-only host-only" id="inviteBox">
+                <h2>Invite</h2>
+                <p class="sub">Copy a link for each person. It lets one person in, once.</p>
+                <div class="invite"><span id="peopleCount"></span><button type="button" class="small-btn" id="copyInvite">Copy a link</button><em id="inviteState">Preparing…</em></div>
+            </section>
 
             <section class="now play-only">
                 <div class="turn" id="turn"></div>
@@ -54,15 +66,12 @@
                 <button type="button" id="resignBtn">Resign</button>
             </section>
 
-            <!-- Before opening a room -->
+            <!-- Before opening a room; inside, the host starts the next game from here -->
             <section class="group friends-only" id="roomForm">
-                <h2>Open a room</h2>
-                <p class="sub">Your friend opens a link in any browser and plays here with you. A teacher can join too. KataGo stays on this Mac and helps everyone.</p>
+                <h2 id="roomFormTitle">Open a room</h2>
+                <p class="sub" id="roomFormNote"></p>
                 <div class="row"><span>Board</span>
                     <div class="seg" data-osetting="size"><button type="button" data-v="9">9</button><button type="button" data-v="13">13</button><button type="button" data-v="19">19</button></div>
-                </div>
-                <div class="row"><span>I am</span>
-                    <div class="seg" data-osetting="color"><button type="button" data-v="B">Black</button><button type="button" data-v="W">White</button><button type="button" data-v="T" title="Two friends play; you place teaching stones">Teacher</button></div>
                 </div>
                 <div class="row"><span>Handicap</span>
                     <div class="seg" data-osetting="handicap"><button type="button" data-v="0">0</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button><button type="button" data-v="6">6</button><button type="button" data-v="9">9</button></div>
@@ -94,6 +103,14 @@
                     <span class="level-head"><strong id="levelName"></strong><span id="levelNote"></span></span>
                     <input type="range" id="level" min="0" max="13" step="1">
                 </label>
+            </section>
+
+            <!-- Alone, with a teacher watching from a link -->
+            <section class="group offline-only" id="teacherBox">
+                <h2>Teacher</h2>
+                <p class="sub" id="teacherNote"></p>
+                <div class="invite" id="teacherLink" hidden><span id="teacherHere"></span><button type="button" class="small-btn" id="copyTeacher">Copy a link</button><em id="teacherState">Preparing…</em></div>
+                <button type="button" class="tag-btn" id="inviteTeacher">Invite a teacher</button>
             </section>
 
             <section class="group aids play-only">

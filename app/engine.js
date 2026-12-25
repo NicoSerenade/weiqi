@@ -123,10 +123,12 @@ function parseAnalysis(text, n, toPlay) {
     }
     out.moves.sort((a, b) => a.order - b.order);
 
-    const best = root || (out.moves[0] && { scoreLead: out.moves[0].leadB * sign, winrate: toPlay === 'B' ? out.moves[0].winB : 1 - out.moves[0].winB });
-    if (best) {
-        out.leadB = +best.scoreLead * sign;
-        out.winB = toPlay === 'B' ? +best.winrate : 1 - +best.winrate;
+    // Who's ahead: after the move KataGo studied most. The root's own average is skewed by the human level.
+    const main = out.moves.reduce((m, x) => (!m || x.visits > m.visits ? x : m), null);
+    if (main) { out.leadB = main.leadB; out.winB = main.winB; }
+    else if (root) {
+        out.leadB = +root.scoreLead * sign;
+        out.winB = toPlay === 'B' ? +root.winrate : 1 - +root.winrate;
     }
     return out;
 }

@@ -1,7 +1,8 @@
 // Weiqi room server. Runs inside the Mac app only while a room is open, listening on this Mac alone
 // (127.0.0.1). Friends reach it through a temporary Cloudflare tunnel address.
-// One room at a time. Either the host (the Mac app) plays, and invites one opponent and one teacher,
-// or the host teaches, and invites two players (p1 starts as Black). Each invitation works once.
+// One room at a time, and it stays open from game to game. Each link lets one person in, once; inside, everyone
+// chooses to play Black, to play White, or to be a teacher, and can change at any time.
+// The host (the Mac app) can also play KataGo alone and let teachers watch (vsAI): the Mac keeps that game and sends it here.
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -116,8 +117,9 @@ class Socket {
 
 // ---------- the room ----------
 let room = null;
-const clients = new Set(); // { ws, role }
-const ONLINE = role => [...clients].some(c => c.role === role);
+const clients = new Set(); // { ws, id }
+const ONLINE = id => id === 'ai' || [...clients].some(c => c.id === id);
+const MAX_PEOPLE = 7; // two players and five teachers
 
 const TIME_LIMITS = { main: [0, 180 * 60e3], periods: [1, 30], period: [5e3, 30 * 60e3], stones: [1, 50], inc: [0, 120e3] };
 function cleanTime(t) {
@@ -166,176 +168,238 @@ function charge(c, e) {
     }
 }
 
+// The clock runs from the first move on, while both seats are taken; if a player leaves the seat, it waits
+const seated = () => !!(room.seats.B && room.seats.W);
+const running = () => seated() && room.moves.length > 0 && !room.over && !room.scoring;
+const elapsed = () => (room.turnStart == null ? room.held : Date.now() - room.turnStart);
+function reclock(fresh) {
+    if (fresh) { room.held = 0; room.turnStart = null; }
+    if (running()) { if (room.turnStart == null) { room.turnStart = Date.now() - room.held; room.held = 0; } }
+    else if (room.turnStart != null) { room.held = Date.now() - room.turnStart; room.turnStart = null; }
+    armFlag();
+}
+
 let flagTimer = null;
 function armFlag() {
     clearTimeout(flagTimer);
-    if (!room || !room.started || room.over || room.time.system === 'none') return;
+    if (!room || !running() || room.time.system === 'none') return;
     const c = toPlay();
-    const ms = msToFlag(c, Date.now() - room.turnStart);
     flagTimer = setTimeout(() => {
-        if (!room || room.over || toPlay() !== c) return;
-        if (msToFlag(c, Date.now() - room.turnStart) <= 0) finish({ winner: other(c), result: `${other(c) === 'B' ? 'Black' : 'White'} wins on time` });
+        if (!room || !running() || toPlay() !== c) return;
+        if (msToFlag(c, elapsed()) <= 0) finish({ winner: other(c), result: `${other(c) === 'B' ? 'Black' : 'White'} wins on time` });
         else armFlag();
-    }, Math.max(20, Math.min(ms + 30, 2 ** 31 - 1)));
+    }, Math.max(20, Math.min(msToFlag(c, elapsed()) + 30, 2 ** 31 - 1)));
 }
 
 function cur() { return room.positions[room.positions.length - 1]; }
 function toPlay() { return cur().toPlay === BLACK ? 'B' : 'W'; }
 
-function createRoom(opts) {
-    const n = [9, 13, 19].includes(opts.n) ? opts.n : 9;
-    const hostTeaches = opts.hostColor === 'T';
-    const hc = opts.hostColor === 'W' ? 'W' : 'B';
-    const guests = hostTeaches ? ['p1', 'p2'] : ['opponent', 'teacher'];
-    const handicap = Number.isInteger(opts.handicap) && opts.handicap >= 2 && opts.handicap <= 9 ? opts.handicap : 0;
-    const setup = Array.isArray(opts.setup) ? opts.setup.filter(v => typeof v === 'string' && v.length <= 3).slice(0, 9) : [];
+function startPosition(n, setup) {
     const p0 = new Position(n);
     for (const v of setup) { const i = p0.fromVertex(v); if (i != null && i >= 0) p0.grid[i] = BLACK; }
     p0.toPlay = setup.length ? WHITE : BLACK;
-    const time = cleanTime(opts.time);
+    return p0;
+}
+const cleanSetup = s => (Array.isArray(s) ? s.filter(v => typeof v === 'string' && v.length <= 3).slice(0, 9) : []);
+
+function newBoard(opts) {
+    const n = [9, 13, 19].includes(opts.n) ? opts.n : 9;
+    const handicap = Number.isInteger(opts.handicap) && opts.handicap >= 2 && opts.handicap <= 9 ? opts.handicap : 0;
+    return { n, setup: cleanSetup(opts.setup), komi: handicap ? 0.5 : 7.5, time: cleanTime(opts.time) };
+}
+
+// A new game for the same people, in the same seats
+function startGame(board) {
+    Object.assign(room, board, { moves: [], positions: [startPosition(board.n, board.setup)], over: null, scoring: false, teach: [], undoAsk: null,
+        clocks: { B: freshClock(board.time), W: freshClock(board.time) } });
+    room.analyses.clear();
+    reclock(true);
+}
+
+function createRoom(opts) {
+    const vsAI = opts.vsAI === true, hc = opts.hostColor === 'W' ? 'W' : 'B';
     clearTimeout(flagTimer);
     room = {
-        n, komi: handicap ? 0.5 : 7.5, setup, moves: [], positions: [p0], over: null, time,
-        clocks: { B: freshClock(time), W: freshClock(time) }, started: false, turnStart: 0, scoring: false,
-        seats: hostTeaches ? { p1: 'B', p2: 'W' } : { host: hc, opponent: other(hc) },
-        teacherRole: hostTeaches ? 'host' : 'teacher',
-        invites: Object.fromEntries(guests.map(r => [r, token()])),
-        secrets: Object.fromEntries(guests.map(r => [r, null])),
-        joined: Object.fromEntries(guests.map(r => [r, false])),
-        teach: [], undoAsk: null, analyses: new Map(),
+        vsAI, seats: vsAI ? { [hc]: 'host', [other(hc)]: 'ai' } : { B: null, W: null },
+        members: new Map(), guests: 0, invites: new Set(), analyses: new Map(), held: 0, turnStart: null,
     };
-    for (const c of clients) if (c.role !== 'host') { c.ws.send({ t: 'closed' }); c.ws.close(); }
-    return room;
+    room.members.set('host', { id: 'host', name: '', teaching: opts.hostColor === 'T', secret: null });
+    if (!vsAI && (opts.hostColor === 'B' || opts.hostColor === 'W')) room.seats[opts.hostColor] = 'host';
+    startGame(newBoard(opts));
+    for (const c of [...clients]) if (c.id && c.id !== 'host') { c.ws.send({ t: 'closed' }); c.ws.close(); }
 }
 
-// The game starts (and the clocks run) once every player seat is taken
-const allSeated = () => Object.keys(room.seats).every(r => r === 'host' || room.joined[r]);
-const isPlayer = role => !!room && Object.prototype.hasOwnProperty.call(room.seats, role);
+const colorOfMember = id => (room.seats.B === id ? 'B' : room.seats.W === id ? 'W' : null);
+const isTeacher = id => !colorOfMember(id) && !!(room.members.get(id) || {}).teaching;
+const nameOf = id => {
+    if (id === 'ai') return 'KataGo';
+    const m = room.members.get(id);
+    return m ? m.name || (id === 'host' ? (room.vsAI ? 'Player' : 'Host') : `Guest ${m.number}`) : '';
+};
 
-function stateFor(role) {
-    const now = Date.now();
-    return {
-        t: 'state',
-        you: { role, color: room.seats[role] || null, teacher: role === room.teacherRole },
-        game: { n: room.n, komi: room.komi, setup: room.setup, moves: room.moves, over: room.over },
-        time: room.time, clocks: room.clocks, started: room.started, scoring: room.scoring,
-        running: room.started && !room.over ? toPlay() : null,
-        elapsed: room.started && !room.over ? now - room.turnStart : 0,
-        hostTeaches: room.teacherRole === 'host',
-        players: {
-            seats: Object.entries(room.seats).map(([r, c]) => ({ role: r, color: c, online: ONLINE(r), joined: r === 'host' || room.joined[r] })),
-            teacher: { role: room.teacherRole, online: ONLINE(room.teacherRole), joined: room.teacherRole === 'host' || room.joined[room.teacherRole] },
-        },
-        teach: room.teach, undoAsk: room.undoAsk,
-    };
+// Black, White or teacher. A seat is free when nobody has it or its player is not connected.
+function setRole(id, want) {
+    const m = room.members.get(id);
+    if (!m || room.vsAI || !['B', 'W', 'T'].includes(want)) return;
+    const had = colorOfMember(id);
+    if (want === had || (want === 'T' && isTeacher(id))) return;
+    if (want !== 'T' && room.seats[want] && ONLINE(room.seats[want])) return;
+    if (had) room.seats[had] = null;
+    if (want === 'T') m.teaching = true;
+    else {
+        const was = room.members.get(room.seats[want]);
+        if (was) was.teaching = false; // they choose again when they come back
+        room.seats[want] = id; m.teaching = false;
+    }
+    room.undoAsk = null;
+    reclock();
+    broadcast();
+    for (const c of clients) if (c.id === id) sendLooks(c); // with KataGo's moves for a teacher, without them for a player
 }
 
-// KataGo's suggested moves go only to the teacher (and the host, whose Mac computed them);
-// the players get the score and the territory without them
-function analysisFor(role, msg) {
-    if (role === room.teacherRole || role === 'host') return msg;
-    return { ...msg, data: { ...msg.data, moves: [] } };
-}
-
-function broadcast() { if (room) for (const c of clients) if (c.role) c.ws.send(stateFor(c.role)); }
-
-function finish(over) {
-    room.over = over; room.scoring = false; room.undoAsk = null;
-    clearTimeout(flagTimer);
+// The host's game against KataGo, as it is now: after a move, an undo, a new game or the end
+function syncRoom(m) {
+    const n = [9, 13, 19].includes(m.n) ? m.n : room.n, setup = cleanSetup(m.setup);
+    const sameStart = n === room.n && setup.join() === room.setup.join();
+    const moves = [], positions = [startPosition(n, setup)];
+    for (const x of Array.isArray(m.moves) ? m.moves.slice(0, 2000) : []) {
+        if (!x || typeof x.v !== 'string' || (x.c !== 'B' && x.c !== 'W')) break;
+        const p = positions[positions.length - 1], i = p.fromVertex(x.v);
+        const r = i == null ? {} : p.play(i, colorOf(x.c));
+        if (!r.pos) break;
+        moves.push({ c: x.c, v: p.toVertex(i) }); positions.push(r.pos);
+    }
+    let common = 0;
+    if (sameStart) while (common < moves.length && common < room.moves.length && moves[common].c === room.moves[common].c && moves[common].v === room.moves[common].v) common++;
+    if (!sameStart || common < moves.length || common < room.moves.length) room.teach = [];
+    for (const key of [...room.analyses.keys()]) if (!sameStart || key > common) room.analyses.delete(key);
+    const hc = m.hostColor === 'W' ? 'W' : 'B', o = m.over;
+    Object.assign(room, { n, setup, moves, positions, komi: m.komi === 0.5 ? 0.5 : 7.5, seats: { [hc]: 'host', [other(hc)]: 'ai' },
+        over: o && typeof o.result === 'string' ? { winner: null, result: o.result.slice(0, 80), counted: o.counted === true } : null });
     broadcast();
 }
 
-function play(role, v) {
-    const c = room.seats[role];
-    if (!room.started || room.over || room.scoring || toPlay() !== c) return;
+function stateFor(id) {
+    const seat = c => { const s = room.seats[c]; return s ? { id: s, name: nameOf(s), online: ONLINE(s) } : null; };
+    const role = m => colorOfMember(m) || (isTeacher(m) ? 'T' : null);
+    return {
+        t: 'state',
+        you: { id, role: role(id), color: colorOfMember(id), teacher: isTeacher(id) },
+        game: { n: room.n, komi: room.komi, setup: room.setup, moves: room.moves, over: room.over },
+        time: room.time, clocks: room.clocks, started: seated(), scoring: room.scoring, vsAI: room.vsAI,
+        running: running() ? toPlay() : null, turn: toPlay(), elapsed: elapsed(),
+        seats: { B: seat('B'), W: seat('W') },
+        people: [...room.members.keys()].map(m => ({ id: m, name: nameOf(m), role: role(m), online: ONLINE(m) })),
+        max: MAX_PEOPLE, teach: room.teach, undoAsk: room.undoAsk,
+    };
+}
+
+// KataGo's suggested moves go only to the teachers (and the host, whose Mac computed them);
+// everyone else gets the score and the territory without them
+function analysisFor(id, msg) {
+    if (id === 'host' || isTeacher(id)) return msg;
+    return { ...msg, data: { ...msg.data, moves: [], passB: null } };
+}
+function sendLooks(cl) {
+    for (const k of [room.moves.length - 2, room.moves.length - 1, room.moves.length]) { const a = room.analyses.get(k); if (a) cl.ws.send(analysisFor(cl.id, a)); }
+}
+
+function broadcast() { if (room) for (const c of clients) if (c.id) c.ws.send(stateFor(c.id)); }
+
+function finish(over) {
+    room.over = { ...over, players: { ...room.seats } }; room.scoring = false; room.undoAsk = null;
+    reclock();
+    broadcast();
+}
+
+function play(c, v) {
+    if (!seated() || room.over || room.scoring || toPlay() !== c) return;
     const p = cur(), i = v === 'pass' ? -1 : p.fromVertex(v);
     if (i == null) return;
     const r = p.play(i, colorOf(c));
     if (!r.pos) return;
-    const e = Date.now() - room.turnStart;
-    if (!charge(c, e)) { finish({ winner: other(c), result: `${other(c) === 'B' ? 'Black' : 'White'} wins on time` }); return; }
+    if (!charge(c, elapsed())) { finish({ winner: other(c), result: `${other(c) === 'B' ? 'Black' : 'White'} wins on time` }); return; }
     room.moves.push({ c, v: i < 0 ? 'pass' : p.toVertex(i) });
     room.positions.push(r.pos);
-    room.turnStart = Date.now();
     room.teach = []; room.undoAsk = null;
     const m = room.moves;
     if (m.length >= 2 && m[m.length - 1].v === 'pass' && m[m.length - 2].v === 'pass') room.scoring = true;
-    armFlag();
+    reclock(true);
     broadcast();
 }
 
-function undo(role) { // takes back the asker's last move (and the reply after it, if any)
-    const c = room.seats[role];
+function undo(c) { // takes back the asker's last move (and the reply after it, if any)
     let m = room.moves.length;
     while (m > 0) { m--; if (room.moves[m].c === c) break; }
-    if (m < 0 || !room.moves.length || room.moves[m].c !== c) return;
+    if (!room.moves.length || room.moves[m].c !== c) return;
     room.moves.splice(m); room.positions.splice(m + 1);
     for (const key of [...room.analyses.keys()]) if (key > m) room.analyses.delete(key);
     room.over = null; room.scoring = false; room.teach = []; room.undoAsk = null;
-    room.turnStart = Date.now();
-    armFlag();
+    reclock(true);
     broadcast();
 }
 
+const cleanName = s => (typeof s === 'string' ? s.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 20) : '');
+
 function handle(cl, m) {
     if (m.t === 'ping') { cl.ws.send({ t: 'pong' }); return; }
-    if (!cl.role) { hello(cl, m); return; }
-    const role = cl.role;
-    if (role === 'host' && m.t === 'create') {
-        createRoom(m);
-        cl.ws.send({ t: 'invites', ...room.invites });
-        broadcast();
-        return;
-    }
+    if (!cl.id) { hello(cl, m); return; }
+    const id = cl.id, host = id === 'host';
+    if (host && m.t === 'create') { createRoom(m); broadcast(); return; }
     if (!room) return;
-    const player = isPlayer(role);
+    const color = room.vsAI ? null : colorOfMember(id), teacher = isTeacher(id); // against KataGo, the Mac plays the moves
     switch (m.t) {
-        case 'move': if (player && typeof m.v === 'string' && m.v.length <= 4) play(role, m.v); break;
-        case 'resign': if (player && room.started && !room.over) { const w = other(room.seats[role]); finish({ winner: w, result: `${w === 'B' ? 'Black' : 'White'} wins by resignation` }); } break;
+        case 'sync': if (host && room.vsAI) syncRoom(m); break;
+        case 'invite': // a new link for one more person
+            if (host) {
+                const t = token();
+                room.invites.add(t);
+                if (room.invites.size > 40) room.invites.delete(room.invites.values().next().value);
+                cl.ws.send({ t: 'invite', token: t });
+            }
+            break;
+        case 'role': setRole(id, m.role); break;
+        case 'name': room.members.get(id).name = cleanName(m.name); broadcast(); break;
+        case 'move': if (color && typeof m.v === 'string' && m.v.length <= 4) play(color, m.v); break;
+        case 'resign': if (color && seated() && !room.over) finish({ winner: other(color), result: `${other(color) === 'B' ? 'Black' : 'White'} wins by resignation` }); break;
         case 'undo-ask':
-            if (player && room.started && room.moves.some(x => x.c === room.seats[role]) && !room.undoAsk) { room.undoAsk = role; broadcast(); }
+            if (color && seated() && room.moves.some(x => x.c === color) && !room.undoAsk) { room.undoAsk = color; broadcast(); }
             break;
         case 'undo-answer':
-            if (player && room.undoAsk && room.undoAsk !== role) { const asker = room.undoAsk; if (m.ok === true) undo(asker); else { room.undoAsk = null; broadcast(); } }
+            if (color && room.undoAsk && room.undoAsk !== color) { if (m.ok === true) undo(room.undoAsk); else { room.undoAsk = null; broadcast(); } }
             break;
-        case 'undo-cancel': if (room.undoAsk === role) { room.undoAsk = null; broadcast(); } break;
+        case 'undo-cancel': if (color && room.undoAsk === color) { room.undoAsk = null; broadcast(); } break;
         case 'teach': {
-            if (role !== room.teacherRole || !room.started || room.over || typeof m.v !== 'string') break;
+            if (!teacher || !seated() || room.over || typeof m.v !== 'string') break;
             const i = cur().fromVertex(m.v);
             if (i == null || i < 0 || cur().grid[i]) break;
-            const at = room.teach.findIndex(s => s.v === m.v);
+            const v = cur().toVertex(i), at = room.teach.findIndex(s => s.v === v);
             if (at >= 0) room.teach.splice(at, 1);
-            else if (room.teach.length < 12) room.teach.push({ v: m.v, c: toPlay() });
+            else if (room.teach.length < 30) room.teach.push({ v, c: toPlay() });
             broadcast();
             break;
         }
-        case 'rematch': // same people, colours swapped
-            if (role === 'host' && room.over) {
-                const p0 = new Position(room.n);
-                for (const v of room.setup) { const i = p0.fromVertex(v); if (i != null && i >= 0) p0.grid[i] = BLACK; }
-                p0.toPlay = room.setup.length ? WHITE : BLACK;
-                Object.assign(room, { moves: [], positions: [p0], over: null, scoring: false, teach: [], undoAsk: null,
-                    clocks: { B: freshClock(room.time), W: freshClock(room.time) },
-                    seats: Object.fromEntries(Object.entries(room.seats).map(([r, c]) => [r, other(c)])),
-                    started: allSeated(), turnStart: Date.now() });
-                room.analyses.clear();
-                armFlag();
+        case 'teach-clear': if (teacher) { room.teach = []; broadcast(); } break;
+        case 'new-game': if (host && !room.vsAI) { startGame(newBoard(m)); broadcast(); } break;
+        case 'rematch': // same board, colours swapped
+            if (host && !room.vsAI && room.over) {
+                room.seats = { B: room.seats.W, W: room.seats.B };
+                startGame({ n: room.n, setup: room.setup, komi: room.komi, time: room.time });
                 broadcast();
             }
             break;
-        case 'teach-clear': if (role === room.teacherRole) { room.teach = []; broadcast(); } break;
-        case 'hint-request': // only the teacher asks for hints
-            if (role === room.teacherRole && Number.isInteger(m.k) && m.k === room.moves.length) for (const c of clients) if (c.role === 'host') c.ws.send({ t: 'hint-request', k: m.k });
+        case 'hint-request': // only teachers ask for hints
+            if (teacher && Number.isInteger(m.k) && m.k === room.moves.length) for (const c of clients) if (c.id === 'host') c.ws.send({ t: 'hint-request', k: m.k });
             break;
         case 'analysis':
-            if (role === 'host' && Number.isInteger(m.k) && m.k >= 0 && m.k <= room.moves.length && m.data && typeof m.data === 'object') {
+            if (host && Number.isInteger(m.k) && m.k >= 0 && m.k <= room.moves.length && m.data && typeof m.data === 'object') {
                 const msg = { t: 'analysis', k: m.k, data: m.data, deep: !!m.deep };
                 room.analyses.set(m.k, msg);
-                for (const c of clients) if (c.role) c.ws.send(analysisFor(c.role, msg));
+                for (const c of clients) if (c.id) c.ws.send(analysisFor(c.id, msg));
             }
             break;
         case 'result':
-            if (role === 'host' && room.scoring && m.k === room.moves.length && typeof m.result === 'string' && m.result.length < 80) {
+            if (host && room.scoring && m.k === room.moves.length && typeof m.result === 'string' && m.result.length < 80) {
                 finish({ winner: m.winner === 'B' || m.winner === 'W' ? m.winner : null, result: m.result, counted: true });
             }
             break;
@@ -344,31 +408,27 @@ function handle(cl, m) {
 
 function hello(cl, m) {
     if (m.t !== 'hello') return;
-    let role = null;
-    if (same(m.seat, HOST_SECRET)) role = 'host';
-    else if (room && typeof m.seat === 'string') role = Object.keys(room.secrets).find(r => same(m.seat, room.secrets[r] || '')) || null;
-    if (!role && room && typeof m.join === 'string') {
-        for (const r of Object.keys(room.invites)) {
-            if (room.invites[r] && same(m.join, room.invites[r])) {
-                room.invites[r] = null; // the link works once
-                room.secrets[r] = token();
-                room.joined[r] = true;
-                role = r;
-                cl.ws.send({ t: 'seat', secret: room.secrets[r] });
-                if (isPlayer(r) && !room.started && allSeated()) { room.started = true; room.turnStart = Date.now(); armFlag(); }
-                break;
-            }
+    const deny = why => { cl.ws.send({ t: 'denied', why }); cl.ws.close(); };
+    let id = null;
+    if (same(m.seat, HOST_SECRET)) id = 'host';
+    else if (!room) { deny('noroom'); return; }
+    else if (typeof m.join === 'string' && room.invites.has(m.join)) {
+        if (room.members.size >= MAX_PEOPLE) { // someone who left and isn't playing gives up their place
+            const gone = [...room.members.keys()].find(x => x !== 'host' && !ONLINE(x) && !colorOfMember(x));
+            if (!gone) { deny('full'); return; } // the link still works later
+            room.members.delete(gone);
         }
-        if (!role) { cl.ws.send({ t: 'denied', why: 'used' }); cl.ws.close(); return; }
-    }
-    if (!role) { cl.ws.send({ t: 'denied', why: room ? 'unknown' : 'noroom' }); cl.ws.close(); return; }
-    for (const c of clients) if (c !== cl && c.role === role) { c.ws.send({ t: 'replaced' }); c.ws.close(); } // one device per seat
-    cl.role = role;
-    cl.ws.send({ t: 'welcome', role });
-    if (room) {
-        cl.ws.send(stateFor(role));
-        for (const k of [room.moves.length - 1, room.moves.length]) { const a = room.analyses.get(k); if (a) cl.ws.send(analysisFor(role, a)); }
-    }
+        room.invites.delete(m.join); // the link works once
+        const number = ++room.guests + 1, secret = token();
+        id = `guest${number}`;
+        room.members.set(id, { id, number, name: '', teaching: room.vsAI, secret });
+        cl.ws.send({ t: 'seat', secret });
+    } else if (typeof m.seat === 'string') id = [...room.members.values()].reduce((a, x) => (x.secret && same(m.seat, x.secret) ? x.id : a), null);
+    if (!id) { deny(typeof m.join === 'string' ? 'used' : 'unknown'); return; }
+    for (const c of [...clients]) if (c !== cl && c.id === id) { c.ws.send({ t: 'replaced' }); c.ws.close(); } // one device per person
+    cl.id = id;
+    cl.ws.send({ t: 'welcome' });
+    if (room) { cl.ws.send(stateFor(id)); sendLooks(cl); }
     broadcast();
 }
 
@@ -376,14 +436,14 @@ function hello(cl, m) {
 const server = http.createServer(serve);
 server.on('upgrade', (req, sock) => {
     const key = req.headers['sec-websocket-key'];
-    if (new URL(req.url, 'http://x').pathname !== '/ws' || !key || clients.size >= 8) { sock.destroy(); return; }
+    if (new URL(req.url, 'http://x').pathname !== '/ws' || !key || clients.size >= 20) { sock.destroy(); return; }
     const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-    const cl = { ws: new Socket(sock), role: null };
+    const cl = { ws: new Socket(sock), id: null };
     clients.add(cl);
     cl.ws.onmessage = m => { try { handle(cl, m); } catch (e) { console.error(e); } };
-    cl.ws.onclose = () => { clients.delete(cl); if (cl.role && room) broadcast(); };
-    setTimeout(() => { if (!cl.role) cl.ws.close(); }, 10000);
+    cl.ws.onclose = () => { clients.delete(cl); if (cl.id && room) broadcast(); };
+    setTimeout(() => { if (!cl.id) cl.ws.close(); }, 10000);
 });
 setInterval(() => { for (const c of clients) c.ws.ping(); }, 25000);
 server.listen(0, '127.0.0.1', () => { console.log('READY ' + server.address().port); });
