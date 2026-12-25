@@ -147,8 +147,11 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 
 @media (max-width: 760px) { :root { --panel-w: 290px; } .stage { padding: 12px 16px; } }
 
-/* ---------- modes: alone, with friends, in a room ---------- */
-.online-only, .friends-only { display: none !important; }
+/* ---------- modes: alone, with friends, in a room, the free board ---------- */
+.online-only, .friends-only, .study-only { display: none !important; }
+body.study .study-only { display: grid !important; }
+body.study .offline-only, body.study #passBtn { display: none !important; }
+body.study .actions { grid-template-columns: repeat(3, 1fr); }
 body.online .online-only { display: grid !important; }
 body.tab-friends .friends-only, body.online:not(.guest) #roomForm { display: grid !important; }
 #roleBox[hidden], .row[hidden], .small-btn[hidden] { display: none !important; }
@@ -160,7 +163,7 @@ body.teacher .actions { grid-template-columns: repeat(2, 1fr); }
 body.online-player #hintBtn, body.online-player .aid-best { display: none !important; }
 body.online-player .actions { grid-template-columns: repeat(3, 1fr); }
 
-.tabs { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid rgba(232, 167, 126, .35); border-radius: 999px; overflow: hidden; }
+.tabs { display: grid; grid-template-columns: 1fr 1.25fr 1.15fr; border: 1px solid rgba(232, 167, 126, .35); border-radius: 999px; overflow: hidden; }
 .tabs button { border: 0; background: transparent; padding: 7px 0; font-size: 14px; }
 .tabs button + button { border-left: 1px solid rgba(232, 167, 126, .2); }
 .tabs button.on { background: var(--peach); color: var(--deep); font-weight: 600; }

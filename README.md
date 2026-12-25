@@ -1,8 +1,9 @@
 # Weiqi
 
-A quiet Go board for the Mac, with two modes:
+A quiet Go board for the Mac, with three modes:
 - **Alone** (offline): you play against KataGo, which can imitate a human of any rank, from 20 kyu to 9 dan, or play at full strength. No internet needed.
 - **With friends** (online): the app opens a room on this Mac. Each link lets one person in, up to seven people. Inside, everyone chooses to play Black, to play White, or to be a teacher, and can change without leaving. They use their browser; KataGo runs on this Mac.
+- **Free board** (offline): an empty board to try things on. You place both colours, and KataGo gives hints for any position.
 
 ## Open it
 - Applications → **Weiqi**. To keep it in the Dock: right-click its icon while it's open → Options → Keep in Dock.
@@ -16,6 +17,13 @@ A quiet Go board for the Mac, with two modes:
 - The game ends when both players pass in a row; KataGo counts it with Chinese rules (komi 7.5, or 0.5 with handicap).
 - **M** mutes or brings back the music and the bamboo grove · **N** next guqin piece. Volumes are in the panel's Sound section.
 - A dashed ring appears only after a real mistake (3 points or more), on the point that was better.
+
+## Free board
+1. Panel → **Free board**. Your game against KataGo waits, saved, and continues when you go back to **Alone**.
+2. Click an empty point to place a stone, or a stone to take it off. Captures, ko and suicide follow the rules.
+3. **Stones**: in turns (**A**), only Black (**B**) or only White (**W**). Hints, at full strength, are for the colour that goes next.
+4. **U** undoes any step, even **Clear**. Each board size keeps its own stones, also after quitting the app.
+5. "Who's ahead" counts 7.5 komi for White, with Chinese rules.
 
 ## Alone, with teachers watching
 1. While you play KataGo: panel → **Teacher** → **Invite a teacher**. After 10 to 30 seconds, **Copy a link** and send it. Each click makes a new link, for one more teacher. Your game goes on as it was.
@@ -38,7 +46,7 @@ How it works: a small server (`server/server.mjs`, Node) listens only on this Ma
 
 ## What's in this folder
 - `app/`: the board itself (HTML, CSS, JavaScript). `view.js` draws the board and stones, `app.js` runs the game, `rules.js` the rules, `engine.js` talks to KataGo.
-- `app/online.js`: the "With friends" mode; `app/sound.js`: stones, music and ambience; `app/music/`: 10 guqin pieces; `app/sounds/`: stone clicks and the bamboo grove.
+- `app/study.js`: the free board; `app/online.js`: the "With friends" mode; `app/sound.js`: stones, music and ambience; `app/music/`: 10 guqin pieces; `app/sounds/`: stone clicks and the bamboo grove.
 - `server/server.mjs`: the room server (rules, people and roles, single-use links, clocks).
 - `media-src/`: the original downloads of the music, kept for reference.
 - `mac/`: the Mac window (`main.swift`) and the icon (`icon.png`, drawn by `icon.html`).

@@ -1,10 +1,10 @@
 # Weiqi
 
-Nicolás's private Go app for his Mac. It is a WKWebView app, built with `./build.sh` (`--install` copies it to /Applications). It plays KataGo offline, and it has a "with friends" mode that serves the board through a temporary Cloudflare quick tunnel. `README.md` explains how to use it and how it is built. `STYLE.md` describes the look and the sound: follow it for every visual or sound change.
+Nicolás's private Go app for his Mac. It is a WKWebView app, built with `./build.sh` (`--install` copies it to /Applications). It plays KataGo offline, it has a free board for trying things out, and it has a "with friends" mode that serves the board through a temporary Cloudflare quick tunnel. `README.md` explains how to use it and how it is built. `STYLE.md` describes the look and the sound: follow it for every visual or sound change.
 
 ## Rules
 - **Private.** The GitHub repo is private. Never publish the app, the board or any of its files on a website.
-- **Never touch the saved game while testing.** The real game lives in the app's WebKit localStorage (key `weiqi.game`, bundle id `com.nicoserenade.weiqi`).
+- **Never touch the saved game while testing.** The real game lives in the app's WebKit localStorage (key `weiqi.game`, bundle id `com.nicoserenade.weiqi`). The free board is saved next to it, in `weiqi.study`; the two must never mix.
   - Test only with `--snapshot`, which uses non-persistent storage.
   - Or use a separate browser profile.
   - Never run test moves in the installed app.

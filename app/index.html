@@ -32,6 +32,7 @@
             <div class="tabs host-only" role="tablist">
                 <button type="button" data-tab="alone">Alone</button>
                 <button type="button" data-tab="friends">With friends</button>
+                <button type="button" data-tab="study">Free board</button>
             </div>
 
             <!-- In a room: who's here, the clocks, the links -->
@@ -64,6 +65,18 @@
                 <button type="button" id="undoBtn" class="no-teacher" title="Undo (U)">Undo</button>
                 <button type="button" id="passBtn" class="no-teacher">Pass</button>
                 <button type="button" id="resignBtn">Resign</button>
+            </section>
+
+            <!-- The free board: stones of either colour, and KataGo's opinion of any position -->
+            <section class="group study-only">
+                <h2>Free board</h2>
+                <p class="sub">Try anything. Click an empty point to place a stone, or a stone to take it off. Hints are for the colour that goes next.</p>
+                <div class="row"><span>Stones</span>
+                    <div class="seg" id="stoneSeg"><button type="button" data-v="turns" title="Black and White alternate (A)">In turns</button><button type="button" data-v="B" title="Only Black (B)">Black</button><button type="button" data-v="W" title="Only White (W)">White</button></div>
+                </div>
+                <div class="row"><span>Board</span>
+                    <div class="seg" id="studySize"><button type="button" data-v="9">9</button><button type="button" data-v="13">13</button><button type="button" data-v="19">19</button></div>
+                </div>
             </section>
 
             <!-- Before opening a room; inside, the host starts the next game from here -->
@@ -186,6 +199,7 @@
     <script src="music/tracks.js"></script>
     <script src="sound.js"></script>
     <script src="app.js"></script>
+    <script src="study.js"></script>
     <script src="online.js"></script>
 </body>
 </html>

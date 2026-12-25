@@ -57,7 +57,7 @@ const Online = (() => {
         switch (m.t) {
             case 'welcome':
                 O.status = 'ready';
-                if (O.isHost && !O.created) { O.created = true; send(O.sharing ? { t: 'create', vsAI: true, n: game.n, hostColor: game.human } : { t: 'create', hostColor: settings.online.color, ...boardMessage() }); }
+                if (O.isHost && !O.created) { const g = Study.parkedGame || game; O.created = true; send(O.sharing ? { t: 'create', vsAI: true, n: g.n, hostColor: g.human } : { t: 'create', hostColor: settings.online.color, ...boardMessage() }); }
                 if (settings.online.name) send({ t: 'name', name: settings.online.name });
                 O.sharedGame = ''; O.sharedLooks = []; // send the game again after a lost connection
                 break;
