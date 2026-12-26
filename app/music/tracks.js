@@ -1,4 +1,4 @@
-// Guqin recordings by Charlie Huang, from Wikimedia Commons (credits in CREDITS.md).
+// Guqin recordings by Charlie Huang, from Wikimedia Commons (credits in media-src/music/sources.md).
 window.TRACKS = [
     { file: 'liu-shui.m4a', zh: '流水', title: 'Flowing Water', license: 'CC BY 2.5' },
     { file: 'pingsha-luoyan.m4a', zh: '平沙落雁', title: 'Wild Geese Descending on the Sandbank', license: 'CC BY 2.5' },

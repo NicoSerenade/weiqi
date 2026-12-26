@@ -4,6 +4,20 @@ A quiet Go board for the Mac, with two modes:
 - **Game**: you play against KataGo, which can imitate a human of any rank, from 20 kyu to 9 dan, or play at full strength. No internet needed. **Invite** opens that same game to other people, or to your own iPad: each link lets one person in, up to seven people. Inside, everyone chooses to play Black, to play White, or to be a teacher, and KataGo can keep a seat or give it up. They use their browser; KataGo runs on this Mac.
 - **Free board** (offline): an empty board to try things on. You place both colours, and KataGo gives hints for any position.
 
+![Weiqi](docs/screenshot.jpg)
+
+## Install
+You need a Mac with macOS 13 or later and [Homebrew](https://brew.sh). Only tried on Apple silicon. There is no ready-made download: your Mac builds the app, which takes a few minutes the first time.
+```
+xcode-select --install            # Apple's tools; skip it if you have them
+brew install katago node cloudflared
+git clone https://github.com/NicoSerenade/weiqi.git
+cd weiqi
+engine/get-networks.sh          # KataGo's two networks, about 190 MB
+./build.sh --install
+```
+The last line puts **Weiqi** in your Applications. `node` and `cloudflared` are only needed to invite other people.
+
 ## Open it
 - Applications → **Weiqi**. To keep it in the Dock: right-click its icon while it's open → Options → Keep in Dock.
 - Or press ⌘Space, type "Weiqi", Enter.
@@ -44,15 +58,15 @@ How it works: a small server (`server/server.mjs`, Node) listens only on this Ma
 - `app/study.js`: the free board; `app/online.js`: the room; `app/sound.js`: stones, music and ambience; `app/music/`: 10 guqin pieces; `app/sounds/`: stone clicks and the bamboo grove.
 - `server/server.mjs`: the room server (rules, people and roles, single-use links, clocks).
 - `test/`: tests of the room server.
-- `media-src/`: the original downloads of the music, kept for reference.
+- `media-src/music/sources.md`: where the music and the sounds came from.
 - `mac/`: the Mac window (`main.swift`) and the icon (`icon.png`, drawn by `icon.html`).
 - `STYLE.md`: the look and sound; `CLAUDE.md`: rules for Claude when working here.
-- `engine/`: KataGo's settings (`weiqi.cfg`) and its two networks in `models/` (about 190 MB, not in git):
+- `engine/`: KataGo's settings (`weiqi.cfg`) and its two networks in `models/` (about 190 MB, not in git; `engine/get-networks.sh` puts them there):
   - `kata1-b18c384nbt-…bin.gz`: KataGo's normal network (comes with Homebrew's KataGo, in `/opt/homebrew/opt/katago/share/katago/`).
   - `b18c384nbt-humanv0.bin.gz`: the human-style network that plays like a player of a given rank, from https://github.com/lightvector/KataGo/releases/tag/v1.15.0
 - `build.sh`: builds `Weiqi.app`.
 
-The folder works from anywhere. It is its own private GitHub repository (`NicoSerenade/weiqi`); the networks, the built app and the original recordings stay out of git (`.gitignore`).
+The folder works from anywhere. The networks, the built app and the original recordings stay out of git (`.gitignore`). Its sibling is [Chaturanga](https://github.com/NicoSerenade/chaturanga), a chess board from ancient India.
 
 ## After changing something
 ```
@@ -61,11 +75,6 @@ node --test test/*.test.mjs
 ```
 This builds `Weiqi.app` and replaces the one in Applications (quit Weiqi first, or the script closes it).
 
-## On a new Mac
-1. `gh repo clone NicoSerenade/weiqi`, then `brew install katago node cloudflared` (the app looks for them in `/opt/homebrew/bin`). Node and cloudflared are only needed for inviting.
-2. Xcode or its command line tools (`xcode-select --install`), for `swiftc`.
-3. Put both networks in `engine/models/`, then `./build.sh --install`.
-
 ## Notes
 - Speed: an M4 does about 175 searches per second. KataGo looks 300 times per move on 9×9, 200 on 13×13 and 120 on 19×19; at full strength 800 / 500 / 400. Change `VISITS` in `app/app.js` if you want it faster or deeper.
 - "Who's ahead" and the move feedback come from KataGo's full-strength judgement, not from the opponent's level.
@@ -73,7 +82,13 @@ This builds `Weiqi.app` and replaces the one in Applications (quit Weiqi first, 
 - KataGo's logs: `~/Library/Application Support/Weiqi/logs`.
 
 ## Credits
-- Guqin recordings: Charlie Huang, via Wikimedia Commons (CC BY 2.5 / CC BY-SA 2.5 / 3.0). Shown in the app's panel; keep the attribution if the app is ever shared.
+- Guqin recordings: Charlie Huang, via Wikimedia Commons (CC BY 2.5 / CC BY-SA 2.5 / 3.0). Shown in the app's panel; each piece and its licence is in [sources.md](media-src/music/sources.md).
 - Stone clicks: "Yunzi go stone on shin-kaya board" by billhails2, Freesound 588317 (CC0).
 - Bamboo grove: "Birds, wind through bamboo and a little waterstream" by tomasloos, Freesound 843520 (CC0).
 - KataGo by David Wu (MIT); networks from katagotraining.org.
+
+## Licence
+The code, the drawings and the icon are free software under the [GNU GPL, version 3](LICENSE): use, study, change and share them, and keep what you share under the same licence. Not covered by it, and under their own licences:
+- **Music and sounds:** CC BY, CC BY-SA and CC0; see [sources.md](media-src/music/sources.md).
+- **KataGo and its networks:** not included here; you install them yourself (KataGo is MIT).
+- **Fonts:** Lora and Hanken Grotesk, under the [SIL Open Font License](app/fonts/).
