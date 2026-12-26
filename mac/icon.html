@@ -10,11 +10,11 @@ function rr(x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.
 async function draw(){
  const X=100,Y=100,W=824,R=185;
  // drop shadow of the tile
- g.save();g.shadowColor='rgba(0,0,0,0.45)';g.shadowBlur=28;g.shadowOffsetY=12;rr(X,Y,W,W,R);g.fillStyle='#2a1412';g.fill();g.restore();
+ g.save();g.shadowColor='rgba(0,0,0,0.45)';g.shadowBlur=28;g.shadowOffsetY=12;rr(X,Y,W,W,R);g.fillStyle='#0f1a18';g.fill();g.restore();
  // lacquer
  g.save();rr(X,Y,W,W,R);g.clip();
  let lg=g.createRadialGradient(400,330,40,512,560,720);
- lg.addColorStop(0,'#6b3027');lg.addColorStop(.45,'#4a211b');lg.addColorStop(1,'#1f0d0b');
+ lg.addColorStop(0,'#3f6a5d');lg.addColorStop(.45,'#294840');lg.addColorStop(1,'#0e1b18');
  g.fillStyle=lg;g.fillRect(0,0,1024,1024);
  // faint gold cloud scrolls (xiangyun) engraved in the lacquer corners
  function cloud(x,y,s,a){g.save();g.translate(x,y);g.scale(s,s);g.strokeStyle=`rgba(214,168,104,${a})`;g.lineWidth=5/s*1.2;g.lineCap='round';
@@ -25,11 +25,11 @@ async function draw(){
   g.beginPath();g.moveTo(-26,4);g.bezierCurveTo(-60,40,40,46,110,30);g.stroke();
   g.restore();}
  // gloss: soft light band across the top of the lacquer
- let gl=g.createLinearGradient(0,Y,0,Y+360);gl.addColorStop(0,'rgba(255,220,190,0.16)');gl.addColorStop(1,'rgba(255,220,190,0)');
+ let gl=g.createLinearGradient(0,Y,0,Y+360);gl.addColorStop(0,'rgba(214,255,238,0.15)');gl.addColorStop(1,'rgba(214,255,238,0)');
  g.fillStyle=gl;g.fillRect(0,0,1024,1024);
  g.restore();
  // tile rim highlight
- g.save();rr(X+2,Y+2,W-4,W-4,R-2);g.lineWidth=3;let rim=g.createLinearGradient(0,Y,0,Y+W);rim.addColorStop(0,'rgba(255,215,180,0.35)');rim.addColorStop(.5,'rgba(255,215,180,0.04)');rim.addColorStop(1,'rgba(0,0,0,0.25)');g.strokeStyle=rim;g.stroke();g.restore();
+ g.save();rr(X+2,Y+2,W-4,W-4,R-2);g.lineWidth=3;let rim=g.createLinearGradient(0,Y,0,Y+W);rim.addColorStop(0,'rgba(206,240,226,0.35)');rim.addColorStop(.5,'rgba(206,240,226,0.04)');rim.addColorStop(1,'rgba(0,0,0,0.25)');g.strokeStyle=rim;g.stroke();g.restore();
 
  // the moon gate
  const cx=512,cy=500,MR=292;

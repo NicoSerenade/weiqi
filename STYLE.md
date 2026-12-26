@@ -44,6 +44,7 @@ The tokens are in `app/style.css` under `:root`.
 
 ## Ancient touches (the complete list; don't add more without asking)
 - The vermilion seal next to the name in the panel.
+- The line under the name, from the time: "A conversation of hands" is 手談 (shǒután), what the monk Zhi Dun called Go in the 4th century, as told in *A New Account of the Tales of the World* (5th century).
 - The landscape along the bottom of the window, always just lighter than the page: two ranges of steep mountains that sink into mist, a pale moon, and small in the distance a pagoda, two pines and a fishing boat.
 - The last-move mark: a single brush dot (丶). It is ivory on black stones and ink on white ones.
 - Teacher stones: translucent stones in the colour of the player to move, with a thin vermilion edge.
@@ -57,7 +58,7 @@ The tokens are in `app/style.css` under `:root`.
 
 ## App icon
 `mac/icon.html` draws the icon in a canvas, and the result is saved as `mac/icon.png`:
-- a rounded tile of dark wine lacquer with a soft gloss at the top;
+- a rounded tile of jade-green lacquer with a soft gloss at the top;
 - a round "moon gate" with a bronze-wood rim, opening onto polished kaya with a few grid lines;
 - two glossy, smooth stones, one black and one white, touching diagonally;
 - a small vermilion seal 弈 (yì, the old name of Go) over the lower right.
