@@ -334,6 +334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
 
     // ---------- menu bar ----------
     func js(_ s: String) { webView.evaluateJavaScript(s, completionHandler: nil) }
+    @objc func story() { js("About.open()") }
     @objc func newGame() { js("app.command('new')") }
     @objc func undoMove() { js("app.command('undo')") }
     @objc func toggleSettings() { js("app.command('settings')") }
@@ -350,7 +351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         }
 
         let appMenu = NSMenu()
-        appMenu.addItem(item("About Weiqi", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""))
+        appMenu.addItem(item("About Weiqi", #selector(story), "", target: self))
         appMenu.addItem(.separator())
         appMenu.addItem(item("Settings…", #selector(toggleSettings), ",", target: self))
         appMenu.addItem(.separator())

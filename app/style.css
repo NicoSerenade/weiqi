@@ -42,6 +42,8 @@ kbd { font: 600 11px var(--sans); padding: 1px 5px; border-radius: 4px; border: 
 .mountains stop.mist { stop-color: var(--page); }
 .mountains .mid-fill { fill: #2a423b; }
 .mountains .near { fill: #324d45; }
+.mountains .water { stroke: #2a423b; }
+.mountains .players { fill: #537a6d; }
 
 /* ---------- layout ---------- */
 .shell { position: relative; height: 100%; display: flex; }
@@ -237,3 +239,23 @@ select { padding-right: 26px; -webkit-appearance: none; appearance: none; cursor
 .now-playing:empty { display: none; }
 .now-playing .zh { font-family: var(--han); font-style: normal; color: var(--peach); margin-right: 4px; }
 .credits { margin: 0; font-size: 11px; line-height: 1.4; color: var(--soft); opacity: .55; }
+
+/* ---------- the story of the game: text above, the whole landscape below ---------- */
+.about { position: fixed; inset: 0; z-index: 8; overflow-y: auto; animation: fade .4s; }
+.about-page { max-width: 1120px; margin: 0 auto; padding: 44px 40px 30vh; display: grid; justify-items: center; gap: 26px; }
+.about header { text-align: center; }
+.about h1 { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 42px; line-height: 1.1; color: var(--ivory); }
+.ages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
+.ages article { border-top: 1px solid var(--line); padding-top: 14px; }
+.ages p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--soft); }
+.ages em { color: var(--peach); }
+.ages .native { height: 38px; font-family: var(--han); font-size: 25px; line-height: 38px; color: var(--peach); }
+.ages h2 { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 21px; color: var(--ivory); }
+.ages .when { min-height: 2.7em; margin: 3px 0 8px; font-size: 12.5px; line-height: 1.35; color: var(--peach); opacity: .85; }
+.about-close { position: fixed; top: 16px; right: 20px; padding: 7px 15px; border: 1px solid var(--line); border-radius: 999px; background: var(--page); color: var(--peach); font-size: 13.5px; }
+.about-close:hover { background: var(--peach); color: var(--deep); }
+.story { justify-self: start; align-self: flex-start; padding: 0; }
+body:not(.about-open) .middle { display: none; } /* behind the board only bits of it would peep out */
+.about-open .shell, .about-open .panel-toggle, .about-open .thinking { visibility: hidden; }
+@media (max-width: 900px) { .ages { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 640px) { .about-page { padding: 64px 22px 30vh; } .ages { grid-template-columns: 1fr; gap: 20px; } .ages .when { min-height: 0; }  }

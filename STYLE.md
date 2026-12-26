@@ -45,7 +45,7 @@ The tokens are in `app/style.css` under `:root`.
 ## Ancient touches (the complete list; don't add more without asking)
 - The vermilion seal next to the name in the panel.
 - The line under the name, from the time: "A conversation of hands" is 手談 (shǒután), what the monk Zhi Dun called Go in the 4th century, as told in *A New Account of the Tales of the World* (5th century).
-- The landscape along the bottom of the window, always just lighter than the page: two ranges of steep mountains that sink into mist, a pale moon, and small in the distance a pagoda, two pines and a fishing boat.
+- The landscape along the bottom of the window, always just lighter than the page: two ranges of steep mountains that sink into mist, a pale moon, and small in the distance a pagoda, two pines and a fishing boat; in the middle, on a lake, two people playing Go in a pavilion, a bridge and three cranes. The middle appears only on the story page, where no board covers it.
 - The last-move mark: a single brush dot (丶). It is ivory on black stones and ink on white ones.
 - Teacher stones: translucent stones in the colour of the player to move, with a thin vermilion edge.
 - The mistake ring: a dashed vermilion ring that appears only for mistakes of 3 points or more.
@@ -64,3 +64,6 @@ The tokens are in `app/style.css` under `:root`.
 - a small vermilion seal 弈 (yì, the old name of Go) over the lower right.
 
 Unlike the interface, the icon may shine. It is meant to look like a precious object.
+
+## The story page
+`app/about.js`, opened from the panel or the app menu. The page colour, the whole landscape, and above it four short chapters, one for each name the game has had (characters, name, place and date, a few lines). Only facts that can be traced; a legend is told as a legend.

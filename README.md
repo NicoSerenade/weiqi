@@ -11,6 +11,7 @@ A quiet Go board for the Mac, with three modes:
 
 ## Using it
 - Click an intersection to play. Your game is saved; it comes back when you reopen the app.
+- Panel → **The story of the game**, or the app menu → About Weiqi: where Go comes from, over the whole landscape. Esc goes back.
 - **S** (or the small icon top right, or Esc) shows or hides the panel. Hidden, you see only the board.
 - **H** hint: every point that matters now, with how many points it gains over not playing there (+10). The darkest is KataGo's first choice; points worth less than 60% of it stay hidden (`HINT_SHARE` in `app/app.js`) · **U** or ⌘Z undo · **T** territory · ⇧⌘P pass · ⌘N new game.
 - The opponent's level changes at once, even mid-game. Board size, colour and handicap apply when you start a new game.
