@@ -1,4 +1,4 @@
-/* Weiqi: a wine-coffee page, a warm wooden board, a vermilion seal, faint ink mountains (see STYLE.md) */
+/* Weiqi: a night the colour of pine ink and jade, mountains in mist, a warm wooden board, a vermilion seal (see STYLE.md) */
 @font-face { font-family: 'Lora'; font-weight: 400 700; font-display: block; src: url(fonts/lora-latin.woff2) format('woff2');
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'Lora'; font-weight: 400 700; font-display: block; src: url(fonts/lora-latin-ext.woff2) format('woff2');
@@ -9,12 +9,12 @@
     unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 
 :root {
-    --page: #381c19;
-    --deep: #251110;
-    --panel: #2b1512;
+    --page: #1d2d2a;
+    --deep: #0f1a18;
+    --panel: #16221f;
     --peach: #e8a77e;
     --ivory: #fbf1e4;
-    --soft: #c9a487;
+    --soft: #b4ab95;
     --terracotta: #c9622f;
     --vermilion: #a9481a;
     --coffee: #8a4f32;
@@ -33,10 +33,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 [hidden] { display: none !important; }
 kbd { font: 600 11px var(--sans); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line); color: var(--soft); }
 
-/* ---------- faint mountains along the bottom ---------- */
-.mountains { position: fixed; left: 0; right: 0; bottom: 0; width: 100%; height: 26vh; pointer-events: none; }
-.mountains .far { fill: #3f201c; }
-.mountains .near { fill: #45231e; }
+/* ---------- mountains and water (shan shui), along the bottom: each range sinks into mist ---------- */
+.mountains { position: fixed; left: 0; right: 0; bottom: 0; width: 100%; height: 50vh; pointer-events: none; }
+.mountains .moon { fill: #263a35; }
+.mountains stop { stop-opacity: 1; }
+.mountains stop.far { stop-color: #243833; }
+.mountains stop.mid { stop-color: #2a423b; }
+.mountains stop.mist { stop-color: var(--page); }
+.mountains .mid-fill { fill: #2a423b; }
+.mountains .near { fill: #324d45; }
 
 /* ---------- layout ---------- */
 .shell { position: relative; height: 100%; display: flex; }
@@ -136,7 +141,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 .keys { margin: auto 0 0; padding-top: 6px; font-size: 12.5px; color: var(--soft); opacity: .8; }
 
 /* ---------- end of the game ---------- */
-.over { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(37, 17, 16, .55); animation: fade .3s; }
+.over { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(9, 17, 15, .6); animation: fade .3s; }
 .over-card { min-width: 300px; max-width: 420px; padding: 26px 30px 24px; border-radius: 18px; background: var(--deep); text-align: center; box-shadow: 8px 9px 0 rgba(0, 0, 0, .25); }
 .over-result { margin: 8px 0 6px; font-family: var(--serif); font-weight: 500; font-size: 28px; color: var(--ivory); }
 .over-detail { margin: 0 0 18px; color: var(--soft); }

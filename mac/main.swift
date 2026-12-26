@@ -295,7 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         window.title = "Weiqi"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.backgroundColor = NSColor(srgbRed: 0x38 / 255.0, green: 0x1c / 255.0, blue: 0x19 / 255.0, alpha: 1)
+        window.backgroundColor = NSColor(srgbRed: 0x1d / 255.0, green: 0x2d / 255.0, blue: 0x2a / 255.0, alpha: 1)
         window.appearance = NSAppearance(named: .darkAqua)
         window.minSize = NSSize(width: 620, height: 560)
         window.contentView = webView
