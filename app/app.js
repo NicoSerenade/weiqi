@@ -25,11 +25,11 @@ const MISTAKE = 3; // points lost before the board marks the better move
 const HINT_SHARE = 0.6; // a hint shows every point worth at least this share of the best one
 
 const DEFAULTS = {
-    size: 9, human: 'B', handicap: 0, level: 2, panel: true, tab: 'alone',
+    size: 9, human: 'B', handicap: 0, level: 2, panel: true, tab: 'game', // tab: 'game' or 'study'
     aids: { score: true, feedback: true, territory: false, best: false, coords: true },
     sound: { stones: true, music: true, nature: true, musicVol: 0.45, natureVol: 0.35 },
     study: { size: 19, stone: 'turns' }, // stone: 'turns', 'B' or 'W'
-    online: { size: 19, color: 'B', name: '', handicap: 0, time: { system: 'byoyomi', main: 10, periods: 5, period: 30, stones: 15, cperiod: 5, inc: 10 } },
+    online: { size: 19, name: '', handicap: 0, time: { system: 'byoyomi', main: 10, periods: 5, period: 30, stones: 15, cperiod: 5, inc: 10 } },
 };
 
 const $ = id => document.getElementById(id);
@@ -50,6 +50,7 @@ const settings = {
     study: { ...DEFAULTS.study, ...(saved.study || {}) },
     online: { ...DEFAULTS.online, ...(saved.online || {}), time: { ...DEFAULTS.online.time, ...((saved.online || {}).time || {}) } },
 };
+if (settings.tab !== 'study') settings.tab = 'game';
 const saveSettings = () => saveJSON('weiqi.settings', settings);
 
 const eng = new Engine();
@@ -113,9 +114,10 @@ function commit(c, i, r) {
 // ---------- talking to KataGo ----------
 function levelCommands() {
     const L = LEVELS[settings.level], v = VISITS[game ? game.n : 9] || VISITS[19];
-    return L.p && mode === 'offline'
+    const playing = mode === 'offline' || (mode === 'online' && !!Online.ai);
+    return L.p && playing
         ? [`kata-set-param humanSLChosenMoveProp 1.0`, `kata-set-param humanSLProfile ${L.p}`, `kata-set-param maxVisits ${v[0]}`]
-        : [`kata-set-param humanSLChosenMoveProp 0`, `kata-set-param maxVisits ${mode === 'offline' ? v[1] : v[0]}`];
+        : [`kata-set-param humanSLChosenMoveProp 0`, `kata-set-param maxVisits ${playing ? v[1] : v[0]}`];
 }
 
 let engineMoves = null; // what KataGo holds: { key, moves }
@@ -214,7 +216,7 @@ function resumeGame() {
 
 function proceed(my) {
     if (my !== epoch || mode !== 'offline' || !game || game.over || !engineReady()) { render(); return; }
-    if (cur().toPlay !== humanColor()) botMove(my);
+    if (cur().toPlay !== humanColor()) { if (!botThinking) botMove(my); } // a move played while the board was being laid out has its answer coming
     else analyze(my);
 }
 
@@ -359,19 +361,18 @@ function backToOffline() {
     hintAt = -1; hintPending = -1; botThinking = false;
     $('over').hidden = true;
     const g = loadJSON('weiqi.game');
-    if (g && g.n && Array.isArray(g.moves)) { game = g; analyses = []; rebuild(); view.setup(game.n, settings.aids.coords); render(); }
+    if (g && g.n && Array.isArray(g.moves)) { game = g; analyses = []; rebuild(); view.setup(game.n, settings.aids.coords); render(); resumeGame(); }
     else newGame();
-    if (engineReady()) { const my = epoch; syncEngine().then(() => proceed(my)).catch(engineError); }
 }
 
 // ---------- hints ----------
-// With friends, only the teacher sees KataGo's suggestions; the players play on their own
-const onlinePlayer = () => mode === 'online' && !Online.teacher;
+// In a room, KataGo's suggestions go to the teachers and to whoever plays against it; two people play on their own
+const onlinePlayer = () => mode === 'online' && !Online.help;
 function hintVisible() {
     if (!game || game.over) return false;
     if (mode === 'offline') return isHumanTurn() && !twoPlayers();
     if (mode === 'study') return true;
-    return Online.started() && Online.teacher;
+    return Online.started() && Online.help && (Online.teacher || Online.myTurn());
 }
 
 function hint() {
@@ -472,8 +473,8 @@ function render() {
     document.body.classList.toggle('guest', !eng.native);
     document.body.classList.toggle('teacher', mode === 'online' && Online.teacher);
     document.body.classList.toggle('online-player', onlinePlayer());
-    document.body.classList.toggle('tab-friends', eng.native && mode === 'offline' && settings.tab === 'friends');
-    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === (mode === 'online' ? 'friends' : settings.tab)));
+    document.body.classList.toggle('with-computer', mode === 'online' && Online.isHost && !!Online.ai);
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === settings.tab));
     renderSoundPanel();
     if (mode === 'online') Online.renderPanel();
     Online.renderForm();
@@ -512,7 +513,7 @@ function render() {
     const status = $('status');
     status.textContent = st;
     status.classList.toggle('loud', loud);
-    $('thinking').classList.toggle('on', botThinking || eng.state === 'loading' || hintPending >= 0);
+    $('thinking').classList.toggle('on', botThinking || eng.state === 'loading' || hintPending >= 0 || (mode === 'online' && Online.computerTurn()));
 
     // panel: now
     const turnChip = c => `<span class="chip ${c === 'B' || c === BLACK ? 'b' : 'w'}"></span>`;
@@ -536,7 +537,7 @@ function render() {
         if (!vc) $('leadText').textContent = Math.abs(a.leadB) < 0.5 ? 'An even game' : `${a.leadB > 0 ? 'Black' : 'White'} leads by ${pts(a.leadB)}`;
         else {
             const mine = (vc === 'B' ? 1 : -1) * a.leadB;
-            const them = mode === 'online' ? 'Your opponent' : 'KataGo';
+            const them = mode === 'online' && !Online.ai ? 'Your opponent' : 'KataGo';
             $('leadText').textContent = Math.abs(mine) < 0.5 ? 'An even game' : mine > 0 ? `You lead by ${pts(mine)}` : `${them} leads by ${pts(mine)}`;
         }
     }
@@ -571,8 +572,6 @@ function render() {
     $('handicapNote').textContent = settings.handicap >= 2
         ? `Black starts with ${settings.handicap} stones; White gets 0.5 komi.`
         : 'Black plays first; White gets 7.5 komi. Chinese rules.';
-
-    if (mode === 'offline') Online.share();
 }
 
 // ---------- sound panel ----------
@@ -626,7 +625,7 @@ function openTab(tab) {
 
 $('level').oninput = e => {
     settings.level = +e.target.value; saveSettings(); render();
-    if (engineReady() && mode === 'offline') levelCommands().forEach(c => eng.cmd(c).catch(engineError));
+    if (engineReady() && mode !== 'study') levelCommands().forEach(c => eng.cmd(c).catch(engineError));
 };
 document.querySelectorAll('[data-aid]').forEach(el => el.onchange = () => {
     settings.aids[el.dataset.aid] = el.checked; saveSettings();
@@ -680,7 +679,7 @@ window.app = {
         else if (name === 'mute') toggleAllSound();
         else if (name === 'new') {
             if (mode === 'online') return;
-            openTab('alone');
+            openTab('game');
             togglePanel(true);
             const ng = $('newgame'); ng.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             ng.classList.remove('flash'); void ng.offsetWidth; ng.classList.add('flash');

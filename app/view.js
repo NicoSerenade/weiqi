@@ -28,7 +28,8 @@ class BoardView {
         this.static = null;
         this.wobble = new Map();
 
-        canvas.addEventListener('mousemove', e => this.setHover(this.pick(e)));
+        const finger = matchMedia('(hover: none)'); // a finger doesn't hover: no ghost stone stays behind after a tap
+        canvas.addEventListener('mousemove', e => { if (!finger.matches) this.setHover(this.pick(e)); });
         canvas.addEventListener('mouseleave', () => this.setHover(-1));
         canvas.addEventListener('click', e => { const i = this.pick(e); if (i >= 0) this.onPlay(i); });
         new ResizeObserver(() => this.resize()).observe(canvas.parentElement);

@@ -49,8 +49,7 @@
             </header>
 
             <div class="tabs host-only" role="tablist">
-                <button type="button" data-tab="alone">Alone</button>
-                <button type="button" data-tab="friends">With friends</button>
+                <button type="button" data-tab="game">Game</button>
                 <button type="button" data-tab="study">Free board</button>
             </div>
 
@@ -59,6 +58,9 @@
             <section class="group online-only" id="roleBox">
                 <div class="row" id="roleRow"><span>I am</span>
                     <div class="seg" id="roleSeg"><button type="button" data-v="B">Black</button><button type="button" data-v="W">White</button><button type="button" data-v="T">Teacher</button></div>
+                </div>
+                <div class="row host-only"><span>KataGo plays</span>
+                    <div class="seg" id="aiSeg"><button type="button" data-v="B">Black</button><button type="button" data-v="W">White</button><button type="button" data-v="">No</button></div>
                 </div>
                 <p class="sub" id="roleNote"></p>
                 <label class="row"><span>My name</span><input type="text" id="myName" maxlength="20" autocomplete="off" spellcheck="false"></label>
@@ -98,10 +100,10 @@
                 </div>
             </section>
 
-            <!-- Before opening a room; inside, the host starts the next game from here -->
-            <section class="group friends-only" id="roomForm">
-                <h2 id="roomFormTitle">Open a room</h2>
-                <p class="sub" id="roomFormNote"></p>
+            <!-- In a room, the host starts the next game from here -->
+            <section class="group online-only host-only" id="roomForm">
+                <h2>Next game</h2>
+                <p class="sub">Everyone stays in the room, in the same seats.</p>
                 <div class="row"><span>Board</span>
                     <div class="seg" data-osetting="size"><button type="button" data-v="9">9</button><button type="button" data-v="13">13</button><button type="button" data-v="19">19</button></div>
                 </div>
@@ -126,23 +128,21 @@
                     <label data-for="fischer">Added per move<input type="number" id="tInc" min="0" max="120"><i>s</i></label>
                 </div>
                 <p class="sub" id="timeNote"></p>
-                <button type="button" class="tag-btn" id="openRoom">Open the room</button>
+                <button type="button" class="tag-btn" id="nextGame">Start a new game</button>
             </section>
 
-            <section class="group offline-only">
-                <h2>Opponent</h2>
+            <section class="group computer-only">
+                <h2>KataGo's level</h2>
                 <label class="level">
                     <span class="level-head"><strong id="levelName"></strong><span id="levelNote"></span></span>
                     <input type="range" id="level" min="0" max="13" step="1">
                 </label>
             </section>
 
-            <!-- Alone, with a teacher watching from a link -->
-            <section class="group offline-only" id="teacherBox">
-                <h2>Teacher</h2>
-                <p class="sub" id="teacherNote"></p>
-                <div class="invite" id="teacherLink" hidden><span id="teacherHere"></span><button type="button" class="small-btn" id="copyTeacher">Copy a link</button><em id="teacherState">Preparing…</em></div>
-                <button type="button" class="tag-btn" id="inviteTeacher">Invite a teacher</button>
+            <section class="group offline-only" id="openBox">
+                <h2>Play with others</h2>
+                <p class="sub" id="openNote"></p>
+                <button type="button" class="tag-btn" id="openRoom">Invite</button>
             </section>
 
             <section class="group aids play-only">

@@ -2,7 +2,8 @@
 // (127.0.0.1). Friends reach it through a temporary Cloudflare tunnel address.
 // One room at a time, and it stays open from game to game. Each link lets one person in, once; inside, everyone
 // chooses to play Black, to play White, or to be a teacher, and can change at any time.
-// The host (the Mac app) can also play KataGo alone and let teachers watch (vsAI): the Mac keeps that game and sends it here.
+// KataGo can sit in a seat too ('ai'): the host's Mac thinks for it and sends its moves. The room opens on the game the
+// host was playing alone, with KataGo in its seat.
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -213,70 +214,87 @@ function startGame(board) {
     Object.assign(room, board, { moves: [], positions: [startPosition(board.n, board.setup)], over: null, scoring: false, teach: [], undoAsk: null,
         clocks: { B: freshClock(board.time), W: freshClock(board.time) } });
     room.analyses.clear();
+    room.rev++; room.number++;
     reclock(true);
 }
 
-function createRoom(opts) {
-    const vsAI = opts.vsAI === true, hc = opts.hostColor === 'W' ? 'W' : 'B';
-    clearTimeout(flagTimer);
-    room = {
-        vsAI, seats: vsAI ? { [hc]: 'host', [other(hc)]: 'ai' } : { B: null, W: null },
-        members: new Map(), guests: 0, invites: new Set(), analyses: new Map(), held: 0, turnStart: null,
-    };
-    room.members.set('host', { id: 'host', name: '', teaching: opts.hostColor === 'T', secret: null });
-    if (!vsAI && (opts.hostColor === 'B' || opts.hostColor === 'W')) room.seats[opts.hostColor] = 'host';
-    startGame(newBoard(opts));
-    for (const c of [...clients]) if (c.id && c.id !== 'host') { c.ws.send({ t: 'closed' }); c.ws.close(); }
-}
-
-const colorOfMember = id => (room.seats.B === id ? 'B' : room.seats.W === id ? 'W' : null);
-const isTeacher = id => !colorOfMember(id) && !!(room.members.get(id) || {}).teaching;
-const nameOf = id => {
-    if (id === 'ai') return 'KataGo';
-    const m = room.members.get(id);
-    return m ? m.name || (id === 'host' ? (room.vsAI ? 'Player' : 'Host') : `Guest ${m.number}`) : '';
-};
-
-// Black, White or teacher. A seat is free when nobody has it or its player is not connected.
-function setRole(id, want) {
-    const m = room.members.get(id);
-    if (!m || room.vsAI || !['B', 'W', 'T'].includes(want)) return;
-    const had = colorOfMember(id);
-    if (want === had || (want === 'T' && isTeacher(id))) return;
-    if (want !== 'T' && room.seats[want] && ONLINE(room.seats[want])) return;
-    if (had) room.seats[had] = null;
-    if (want === 'T') m.teaching = true;
-    else {
-        const was = room.members.get(room.seats[want]);
-        if (was) was.teaching = false; // they choose again when they come back
-        room.seats[want] = id; m.teaching = false;
-    }
-    room.undoAsk = null;
-    reclock();
-    broadcast();
-    for (const c of clients) if (c.id === id) sendLooks(c); // with KataGo's moves for a teacher, without them for a player
-}
-
-// The host's game against KataGo, as it is now: after a move, an undo, a new game or the end
-function syncRoom(m) {
-    const n = [9, 13, 19].includes(m.n) ? m.n : room.n, setup = cleanSetup(m.setup);
-    const sameStart = n === room.n && setup.join() === room.setup.join();
-    const moves = [], positions = [startPosition(n, setup)];
-    for (const x of Array.isArray(m.moves) ? m.moves.slice(0, 2000) : []) {
+// Plays a list of moves from the start, as far as they follow the rules
+function replay(start, list) {
+    const moves = [], positions = [start];
+    for (const x of Array.isArray(list) ? list.slice(0, 2000) : []) {
         if (!x || typeof x.v !== 'string' || (x.c !== 'B' && x.c !== 'W')) break;
         const p = positions[positions.length - 1], i = p.fromVertex(x.v);
         const r = i == null ? {} : p.play(i, colorOf(x.c));
         if (!r.pos) break;
-        moves.push({ c: x.c, v: p.toVertex(i) }); positions.push(r.pos);
+        moves.push({ c: x.c, v: i < 0 ? 'pass' : p.toVertex(i) }); positions.push(r.pos);
     }
-    let common = 0;
-    if (sameStart) while (common < moves.length && common < room.moves.length && moves[common].c === room.moves[common].c && moves[common].v === room.moves[common].v) common++;
-    if (!sameStart || common < moves.length || common < room.moves.length) room.teach = [];
-    for (const key of [...room.analyses.keys()]) if (!sameStart || key > common) room.analyses.delete(key);
-    const hc = m.hostColor === 'W' ? 'W' : 'B', o = m.over;
-    Object.assign(room, { n, setup, moves, positions, komi: m.komi === 0.5 ? 0.5 : 7.5, seats: { [hc]: 'host', [other(hc)]: 'ai' },
-        over: o && typeof o.result === 'string' ? { winner: null, result: o.result.slice(0, 80), counted: o.counted === true } : null });
+    return { moves, positions };
+}
+const bothPassed = m => m.length >= 2 && m[m.length - 1].v === 'pass' && m[m.length - 2].v === 'pass';
+
+function createRoom(opts) {
+    const hc = opts.hostColor === 'W' ? 'W' : 'B', o = opts.over;
+    clearTimeout(flagTimer);
+    room = {
+        seats: { [hc]: 'host', [other(hc)]: 'ai' }, rev: 0, number: 0,
+        members: new Map(), guests: 0, invites: new Set(), analyses: new Map(), held: 0, turnStart: null,
+    };
+    room.members.set('host', { id: 'host', name: '', teaching: false, secret: null });
+    startGame({ n: [9, 13, 19].includes(opts.n) ? opts.n : 9, setup: cleanSetup(opts.setup), komi: opts.komi === 0.5 ? 0.5 : 7.5, time: cleanTime(opts.time) });
+    Object.assign(room, replay(room.positions[0], opts.moves));
+    if (o && typeof o.result === 'string') room.over = { winner: null, result: o.result.slice(0, 80), counted: o.counted === true };
+    else room.scoring = bothPassed(room.moves);
+    reclock(true);
+    for (const c of [...clients]) if (c.id && c.id !== 'host') { c.ws.send({ t: 'closed' }); c.ws.close(); }
+}
+
+const colorOfMember = id => (room.seats.B === id ? 'B' : room.seats.W === id ? 'W' : null);
+// Who gets KataGo's help: the teachers, and whoever plays against KataGo. Between two people, no player does.
+const helped = id => isTeacher(id) || !!(colorOfMember(id) && colorOfMember('ai'));
+const isTeacher = id => !colorOfMember(id) && !!(room.members.get(id) || {}).teaching;
+const nameOf = id => {
+    if (id === 'ai') return 'KataGo';
+    const m = room.members.get(id);
+    return m ? m.name || (id === 'host' ? 'Host' : `Guest ${m.number}`) : '';
+};
+
+// Black, White or teacher. A seat can be taken when nobody has it, its player is not connected, or KataGo sits there.
+function setRole(id, want) {
+    const m = room.members.get(id);
+    if (!m || !['B', 'W', 'T'].includes(want)) return;
+    const had = colorOfMember(id);
+    if (want === had || (want === 'T' && isTeacher(id))) return;
+    const there = want === 'T' ? null : room.seats[want];
+    if (there && there !== 'ai' && ONLINE(there)) return;
+    if (had) room.seats[had] = null;
+    if (want === 'T') m.teaching = true;
+    else {
+        const was = room.members.get(there);
+        if (was) was.teaching = false; // they choose again when they come back
+        if (there === 'ai' && had) room.seats[had] = 'ai'; // changing sides with KataGo
+        room.seats[want] = id; m.teaching = false;
+    }
+    seatsChanged();
+}
+
+// The host seats KataGo at a free colour, or takes it away (want: null)
+function seatComputer(want) {
+    const had = colorOfMember('ai');
+    if (want === had || (want && room.seats[want] && ONLINE(room.seats[want]))) return;
+    if (had) room.seats[had] = null;
+    if (want) {
+        const was = room.members.get(room.seats[want]);
+        if (was) was.teaching = false;
+        room.seats[want] = 'ai';
+    }
+    seatsChanged();
+}
+
+function seatsChanged() {
+    room.undoAsk = null;
+    reclock();
     broadcast();
+    for (const c of clients) if (c.id) sendLooks(c); // who may see KataGo's moves can be different now
 }
 
 function stateFor(id) {
@@ -284,9 +302,9 @@ function stateFor(id) {
     const role = m => colorOfMember(m) || (isTeacher(m) ? 'T' : null);
     return {
         t: 'state',
-        you: { id, role: role(id), color: colorOfMember(id), teacher: isTeacher(id) },
+        you: { id, role: role(id), color: colorOfMember(id), teacher: isTeacher(id), help: helped(id) },
         game: { n: room.n, komi: room.komi, setup: room.setup, moves: room.moves, over: room.over },
-        time: room.time, clocks: room.clocks, started: seated(), scoring: room.scoring, vsAI: room.vsAI,
+        time: room.time, clocks: room.clocks, started: seated(), scoring: room.scoring, ai: colorOfMember('ai'), rev: room.rev, number: room.number,
         running: running() ? toPlay() : null, turn: toPlay(), elapsed: elapsed(),
         seats: { B: seat('B'), W: seat('W') },
         people: [...room.members.keys()].map(m => ({ id: m, name: nameOf(m), role: role(m), online: ONLINE(m) })),
@@ -294,10 +312,10 @@ function stateFor(id) {
     };
 }
 
-// KataGo's suggested moves go only to the teachers (and the host, whose Mac computed them);
+// KataGo's suggested moves go only to those it helps (and the host, whose Mac computed them);
 // everyone else gets the score and the territory without them
 function analysisFor(id, msg) {
-    if (id === 'host' || isTeacher(id)) return msg;
+    if (id === 'host' || helped(id)) return msg;
     return { ...msg, data: { ...msg.data, moves: [], passB: null } };
 }
 function sendLooks(cl) {
@@ -322,8 +340,7 @@ function play(c, v) {
     room.moves.push({ c, v: i < 0 ? 'pass' : p.toVertex(i) });
     room.positions.push(r.pos);
     room.teach = []; room.undoAsk = null;
-    const m = room.moves;
-    if (m.length >= 2 && m[m.length - 1].v === 'pass' && m[m.length - 2].v === 'pass') room.scoring = true;
+    if (bothPassed(room.moves)) room.scoring = true;
     reclock(true);
     broadcast();
 }
@@ -334,7 +351,7 @@ function undo(c) { // takes back the asker's last move (and the reply after it, 
     if (!room.moves.length || room.moves[m].c !== c) return;
     room.moves.splice(m); room.positions.splice(m + 1);
     for (const key of [...room.analyses.keys()]) if (key > m) room.analyses.delete(key);
-    room.over = null; room.scoring = false; room.teach = []; room.undoAsk = null;
+    room.over = null; room.scoring = false; room.teach = []; room.undoAsk = null; room.rev++;
     reclock(true);
     broadcast();
 }
@@ -347,9 +364,16 @@ function handle(cl, m) {
     const id = cl.id, host = id === 'host';
     if (host && m.t === 'create') { createRoom(m); broadcast(); return; }
     if (!room) return;
-    const color = room.vsAI ? null : colorOfMember(id), teacher = isTeacher(id); // against KataGo, the Mac plays the moves
+    const color = colorOfMember(id), teacher = isTeacher(id);
     switch (m.t) {
-        case 'sync': if (host && room.vsAI) syncRoom(m); break;
+        case 'ai-seat': if (host) seatComputer(m.role === 'B' || m.role === 'W' ? m.role : null); break;
+        case 'ai-move': { // the host's Mac answers for KataGo; an answer to a board that has changed since doesn't count
+            const c = toPlay();
+            if (!host || room.seats[c] !== 'ai' || m.rev !== room.rev || m.k !== room.moves.length || !seated() || room.over || room.scoring) break;
+            if (m.v === 'resign') finish({ winner: other(c), result: `${other(c) === 'B' ? 'Black' : 'White'} wins by resignation` });
+            else if (typeof m.v === 'string' && m.v.length <= 4) play(c, m.v);
+            break;
+        }
         case 'invite': // a new link for one more person
             if (host) {
                 const t = token();
@@ -363,7 +387,9 @@ function handle(cl, m) {
         case 'move': if (color && typeof m.v === 'string' && m.v.length <= 4) play(color, m.v); break;
         case 'resign': if (color && seated() && !room.over) finish({ winner: other(color), result: `${other(color) === 'B' ? 'Black' : 'White'} wins by resignation` }); break;
         case 'undo-ask':
-            if (color && seated() && room.moves.some(x => x.c === color) && !room.undoAsk) { room.undoAsk = color; broadcast(); }
+            if (!color || !seated() || room.undoAsk || !room.moves.some(x => x.c === color)) break;
+            if (room.seats[other(color)] === 'ai') undo(color); // KataGo never minds
+            else { room.undoAsk = color; broadcast(); }
             break;
         case 'undo-answer':
             if (color && room.undoAsk && room.undoAsk !== color) { if (m.ok === true) undo(room.undoAsk); else { room.undoAsk = null; broadcast(); } }
@@ -380,16 +406,16 @@ function handle(cl, m) {
             break;
         }
         case 'teach-clear': if (teacher) { room.teach = []; broadcast(); } break;
-        case 'new-game': if (host && !room.vsAI) { startGame(newBoard(m)); broadcast(); } break;
+        case 'new-game': if (host) { startGame(newBoard(m)); broadcast(); } break;
         case 'rematch': // same board, colours swapped
-            if (host && !room.vsAI && room.over) {
+            if (host && room.over) {
                 room.seats = { B: room.seats.W, W: room.seats.B };
                 startGame({ n: room.n, setup: room.setup, komi: room.komi, time: room.time });
                 broadcast();
             }
             break;
-        case 'hint-request': // only teachers ask for hints
-            if (teacher && Number.isInteger(m.k) && m.k === room.moves.length) for (const c of clients) if (c.id === 'host') c.ws.send({ t: 'hint-request', k: m.k });
+        case 'hint-request':
+            if (helped(id) && Number.isInteger(m.k) && m.k === room.moves.length) for (const c of clients) if (c.id === 'host') c.ws.send({ t: 'hint-request', k: m.k });
             break;
         case 'analysis':
             if (host && Number.isInteger(m.k) && m.k >= 0 && m.k <= room.moves.length && m.data && typeof m.data === 'object') {
@@ -421,7 +447,7 @@ function hello(cl, m) {
         room.invites.delete(m.join); // the link works once
         const number = ++room.guests + 1, secret = token();
         id = `guest${number}`;
-        room.members.set(id, { id, number, name: '', teaching: room.vsAI, secret });
+        room.members.set(id, { id, number, name: '', teaching: false, secret });
         cl.ws.send({ t: 'seat', secret });
     } else if (typeof m.seat === 'string') id = [...room.members.values()].reduce((a, x) => (x.secret && same(m.seat, x.secret) ? x.id : a), null);
     if (!id) { deny(typeof m.join === 'string' ? 'used' : 'unknown'); return; }

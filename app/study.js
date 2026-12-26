@@ -206,7 +206,6 @@ const Study = (() => {
 
     return {
         open, close, click, clear, undo, setStone, layOut, lookSoon, statusText, renderPanel,
-        get parkedGame() { return parked && parked.game; },
         stones: () => cur().grid.reduce((s, c) => s + (c ? 1 : 0), 0),
     };
 })();

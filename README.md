@@ -1,8 +1,7 @@
 # Weiqi
 
-A quiet Go board for the Mac, with three modes:
-- **Alone** (offline): you play against KataGo, which can imitate a human of any rank, from 20 kyu to 9 dan, or play at full strength. No internet needed.
-- **With friends** (online): the app opens a room on this Mac. Each link lets one person in, up to seven people. Inside, everyone chooses to play Black, to play White, or to be a teacher, and can change without leaving. They use their browser; KataGo runs on this Mac.
+A quiet Go board for the Mac, with two modes:
+- **Game**: you play against KataGo, which can imitate a human of any rank, from 20 kyu to 9 dan, or play at full strength. No internet needed. **Invite** opens that same game to other people, or to your own iPad: each link lets one person in, up to seven people. Inside, everyone chooses to play Black, to play White, or to be a teacher, and KataGo can keep a seat or give it up. They use their browser; KataGo runs on this Mac.
 - **Free board** (offline): an empty board to try things on. You place both colours, and KataGo gives hints for any position.
 
 ## Open it
@@ -20,35 +19,31 @@ A quiet Go board for the Mac, with three modes:
 - A dashed ring appears only after a real mistake (3 points or more), on the point that was better.
 
 ## Free board
-1. Panel → **Free board**. Your game against KataGo waits, saved, and continues when you go back to **Alone**.
+1. Panel → **Free board**. Your game against KataGo waits, saved, and continues when you go back to **Game**.
 2. Click an empty point to place a stone, or a stone to take it off. Captures, ko and suicide follow the rules.
 3. **Stones**: in turns (**A**), only Black (**B**) or only White (**W**). Hints, at full strength, are for the colour that goes next.
 4. **U** undoes any step, even **Clear**. Each board size keeps its own stones, also after quitting the app.
 5. "Who's ahead" counts 7.5 komi for White, with Chinese rules.
 
-## Alone, with teachers watching
-1. While you play KataGo: panel → **Teacher** → **Invite a teacher**. After 10 to 30 seconds, **Copy a link** and send it. Each click makes a new link, for one more teacher. Your game goes on as it was.
-2. Teachers open it in a browser, see every move, undo and new game, and click to place translucent teaching stones with a vermilion edge, which appear on your board. They vanish when a real move is played.
-3. Teachers see KataGo's feedback on your moves and can ask for hints; those hints don't show on your board.
-4. **Stop sharing**, opening a room with friends, or quitting the app ends the links. The game stays on your Mac.
-
-## With friends
-1. Panel → **With friends**. Choose board, handicap and clock, then **Open the room**.
-2. After 10 to 30 seconds, **Copy a link** and send it. Click again for each person: every click makes a new link, and each link lets one person in, once. Up to seven people, you included: two players and five teachers.
-3. Inside, everyone sets **I am**: Black, White or Teacher, and a name if they like. A seat is free when nobody has it or its player has left. Roles can change at any time, even in the middle of a game: the game and its clock wait until both seats are taken again.
-4. A person can reload, or open their link again in the same browser, and keeps their place.
-5. Clocks: byo-yomi, Fischer, Canadian, absolute, or none. The clock starts with the first move.
-6. Only teachers get KataGo's help: Hint (full strength, deeper search), best moves, the mistake ring and "Better was…". Players, and anyone still choosing, see who's ahead and how good the moves were, never what to play. Undo asks the other player.
-7. Teachers can't play real moves. Their clicks place translucent stones with a vermilion edge, in the colour of the player to move; they disappear with the next real move.
-8. The host starts the next game, with the same people: **Play again, colours swapped** when a game ends, or **Next game** in the panel, with another board, handicap or clock.
-9. **Close the room** (or quit the app) and the links stop working for good.
+## Inviting: friends, teachers, or your iPad
+1. In **Game**, press **Invite** (it needs the internet). Your game goes on, with KataGo in its seat. After 10 to 30 seconds, **Copy a link** and send it. Click again for each person: every click makes a new link, and each link lets one person in, once. Up to seven people, you included.
+2. Inside, everyone sets **I am**: Black, White, or Teacher, and a name if they like. Roles can change at any time, even in the middle of a game: the game and its clock wait until both seats are taken. A seat is free when nobody has it or its player has left. Choosing KataGo's seat takes its place.
+3. The host chooses what **KataGo plays**: Black, White or nothing, and its level.
+4. **To play from the iPad:** set yourself as Teacher on the Mac, open the link on the iPad and choose the free colour. The Mac has to stay on with the lid open; while a room is open it doesn't fall asleep by itself.
+5. **Who gets KataGo's help:** teachers always (hints, best moves, the mistake ring and "Better was…"). A player gets it too when playing against KataGo, as when alone. Between two people, the players see who's ahead and how good the moves were, never what to play.
+6. Teachers can't play real moves. Their clicks place translucent stones with a vermilion edge, in the colour of the player to move; they disappear with the next real move.
+7. Undo asks the other player; KataGo always agrees.
+8. The host starts the next game, with the same people: **Play again, colours swapped** when a game ends, or **Next game** in the panel, with another board, handicap or clock. Clocks: byo-yomi, Fischer, Canadian, absolute, or none. They start with the first move.
+9. A person can reload, or open their link again in the same browser, and keeps their place.
+10. **Close the room** (or quit the app) and the links stop working for good. The game against KataGo stays on your Mac, with every move played in the room. A game between two people is not saved, and never replaces an unfinished one against KataGo.
 
 How it works: a small server (`server/server.mjs`, Node) listens only on this Mac (127.0.0.1). A Cloudflare quick tunnel (`cloudflared`, no account) gives it a random temporary https address. Only the board is reachable through it, never your files; the address dies when the room closes.
 
 ## What's in this folder
 - `app/`: the board itself (HTML, CSS, JavaScript). `view.js` draws the board and stones, `app.js` runs the game, `rules.js` the rules, `engine.js` talks to KataGo.
-- `app/study.js`: the free board; `app/online.js`: the "With friends" mode; `app/sound.js`: stones, music and ambience; `app/music/`: 10 guqin pieces; `app/sounds/`: stone clicks and the bamboo grove.
+- `app/study.js`: the free board; `app/online.js`: the room; `app/sound.js`: stones, music and ambience; `app/music/`: 10 guqin pieces; `app/sounds/`: stone clicks and the bamboo grove.
 - `server/server.mjs`: the room server (rules, people and roles, single-use links, clocks).
+- `test/`: tests of the room server.
 - `media-src/`: the original downloads of the music, kept for reference.
 - `mac/`: the Mac window (`main.swift`) and the icon (`icon.png`, drawn by `icon.html`).
 - `STYLE.md`: the look and sound; `CLAUDE.md`: rules for Claude when working here.
@@ -61,12 +56,13 @@ The folder works from anywhere. It is its own private GitHub repository (`NicoSe
 
 ## After changing something
 ```
+node --test test/*.test.mjs
 ./build.sh --install
 ```
 This builds `Weiqi.app` and replaces the one in Applications (quit Weiqi first, or the script closes it).
 
 ## On a new Mac
-1. `gh repo clone NicoSerenade/weiqi`, then `brew install katago node cloudflared` (the app looks for them in `/opt/homebrew/bin`). Node and cloudflared are only needed for "With friends".
+1. `gh repo clone NicoSerenade/weiqi`, then `brew install katago node cloudflared` (the app looks for them in `/opt/homebrew/bin`). Node and cloudflared are only needed for inviting.
 2. Xcode or its command line tools (`xcode-select --install`), for `swiftc`.
 3. Put both networks in `engine/models/`, then `./build.sh --install`.
 

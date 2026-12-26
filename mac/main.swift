@@ -42,6 +42,7 @@ final class EngineBridge: NSObject, WKScriptMessageHandler {
     private var tunnelBuf = Data()
     private var tunnelURL: String?
     private var tunnelAnnounced = false
+    private var awake: NSObjectProtocol? // while a room is open the Mac doesn't fall asleep on its guests (the screen can)
 
     private func findTool(_ name: String) -> String? {
         for dir in ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"] {
@@ -84,6 +85,7 @@ final class EngineBridge: NSObject, WKScriptMessageHandler {
         do { try p.run() } catch { emitOnline(["state": "error", "why": "node-failed"]); return }
         server = p
         serverInput = inP.fileHandleForWriting
+        awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "A room is open")
     }
 
     private func serverOutput(_ d: Data, secret: String) {
@@ -167,6 +169,7 @@ final class EngineBridge: NSObject, WKScriptMessageHandler {
     }
 
     func onlineStop() {
+        if let a = awake { awake = nil; ProcessInfo.processInfo.endActivity(a) }
         if let t = tunnel { tunnel = nil; t.terminationHandler = nil; t.terminate() }
         if let s = server {
             server = nil; s.terminationHandler = nil
@@ -284,6 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         config.userContentController.add(bridge, name: "engine")
         config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs") // the stone sounds load with fetch()
         config.mediaTypesRequiringUserActionForPlayback = []
+        if #available(macOS 14.0, *) { config.preferences.inactiveSchedulingPolicy = .none } // a room keeps going behind other windows
         webView = WKWebView(frame: .zero, configuration: config)
         webView.setValue(false, forKey: "drawsBackground")
         webView.navigationDelegate = self
