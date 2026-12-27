@@ -9,6 +9,7 @@ const Review = (() => {
     let at = 0;         // how many moves are on the board
     let parked = null;  // what was open before
     let busy = false, timer = 0;
+    let seek = 0;       // 1 or -1 while looking for the next mistake or the one before
     const kept = new Map(); // what KataGo saw of the last games, so that coming back to one doesn't start from nothing
 
     const active = () => mode === 'review';
@@ -28,7 +29,7 @@ const Review = (() => {
         disarm($('resignBtn')); disarm($('newBtn'));
         $('over').hidden = true;
         mode = 'review';
-        at = last();
+        at = last(); seek = 0;
         view.anim = [];
         put();
         view.setup(rec.n, settings.aids.coords);
@@ -64,7 +65,7 @@ const Review = (() => {
         clearTimeout(timer);
         epoch++; engineMoves = null; hintAt = -1; hintPending = -1; botThinking = false;
         ({ mode, game, positions, analyses } = parked);
-        parked = null; rec = null; looks = [];
+        parked = null; rec = null; looks = []; seek = 0;
         view.anim = [];
         view.setup(game.n, settings.aids.coords);
         if (quiet) return;
@@ -81,6 +82,7 @@ const Review = (() => {
 
     function go(to) {
         if (!active()) return;
+        seek = 0;
         to = Math.max(0, Math.min(last(), to));
         if (to === at) return;
         const step = to - at, m = rec.moves[Math.min(at, to)], i = rec.positions[0].fromVertex(m.v), before = rec.positions[at];
@@ -94,6 +96,25 @@ const Review = (() => {
         put(); render(); work();
     }
     const step = d => go(at + d);
+
+    // To the next mistake of either player (d = 1), or the one before (d = -1). It stops with the mistake about to be played.
+    // What KataGo hasn't read on the way is read first, so that none is skipped.
+    function jump(d) { if (active()) { seek = d; hunt(); } }
+    function ahead() {
+        for (let j = at + seek; j >= 0 && j < last(); j += seek) {
+            const unread = [j, j + 1].find(i => !looks[i]);
+            if (unread != null) return { unread };
+            if (mistakeAt(j)) return { at: j };
+        }
+        return null;
+    }
+    function hunt() {
+        const found = ahead(), d = seek;
+        if (found && found.at != null) { go(found.at); return; }
+        if (found && canRead()) { render(); work(); return; }
+        seek = 0;
+        say(found ? 'KataGo hasn\'t read that part of the game yet.' : d > 0 ? 'No more mistakes from here on.' : 'No mistakes before this move.');
+    }
 
     // ---------- KataGo reads the game ----------
     // Lays out the board after j moves. Queued without waiting, so the search that follows always reads this board.
@@ -126,6 +147,8 @@ const Review = (() => {
     const canRead = () => (eng.native ? engineReady() : inRoom() && Online.connected());
     // First what is on the screen, then the rest of the game in order; with everything read, a longer look at this position
     function next() {
+        const wanted = seek ? ahead() : null;
+        if (wanted && wanted.unread != null) return { j: wanted.unread };
         for (const j of [at, at + 1, at - 1]) if (j >= 0 && j <= last() && !looks[j]) return { j };
         for (let j = 0; j <= last(); j++) if (!looks[j]) return { j };
         return eng.native && settings.review.best && !looks[at].deep ? { j: at, deep: true } : null;
@@ -145,7 +168,7 @@ const Review = (() => {
         } catch (e) { engineError(e); }
         busy = false;
         if (!active()) return;
-        render();
+        if (seek && ok) hunt(); else render();
         if (ok || rec !== r) work(); else timer = setTimeout(work, 3000);
     }
 
@@ -163,15 +186,12 @@ const Review = (() => {
         return [...hints, { i, gain: Math.min(top, s * (b.leadB - a.passB)), best: false, played: true }];
     }
 
-    function mistakes() {
-        const out = [];
-        for (let j = 0; j < last(); j++) {
-            if (rec.human && rec.moves[j].c !== rec.human) continue;
-            const f = costAt(j);
-            if (f && f.loss >= MISTAKE && f.best !== f.played) out.push(f);
-        }
-        return out;
+    // The mistakes of both players: moves that lost enough to matter
+    function mistakeAt(j) {
+        const f = costAt(j);
+        return f && f.loss >= MISTAKE && f.best !== f.played ? f : null;
     }
+    const mistakes = () => rec.moves.map((m, j) => mistakeAt(j)).filter(Boolean);
 
     // ---------- files ----------
     function openFile(name, bytes) {
@@ -202,10 +222,13 @@ const Review = (() => {
 
     function statusText() {
         const all = last() + 1, n = known();
+        if (seek) return [`Looking for the ${seek > 0 ? 'next' : 'previous'} mistake… ${n} of ${all} positions read`, false];
         if (at === last()) return [`${rec.over.result}. ${rec.over.detail || ''}`.trim(), true];
         if (n < all) return [canRead() ? `KataGo is reading the game… ${n} of ${all}` : '', false];
         return ['', false];
     }
+
+    const count = list => ['B', 'W'].map(c => `${colorName(c)} ${list.filter(f => f.color === c).length}`).join(', ');
 
     let listKey = '';
     function renderPanel() {
@@ -218,12 +241,13 @@ const Review = (() => {
         $('stepNext').disabled = $('stepLast').disabled = at === last();
         $('reviewBest').checked = settings.review.best;
         $('lossBox').hidden = !settings.aids.feedback;
-        const list = mistakes(), key = JSON.stringify([at, n, last(), rec.human, list.map(f => [f.at, f.loss])]);
+        const list = mistakes(), key = JSON.stringify([at, n, last(), list.map(f => [f.at, f.loss])]);
         if (key === listKey) return;
         listKey = key;
-        $('lossTitle').textContent = rec.human ? 'Your mistakes' : 'Mistakes';
-        $('lossNote').textContent = n <= last() ? `KataGo has read ${n} of ${last() + 1} positions.` : list.length ? `Moves that cost ${MISTAKE} points or more. Click one to see it.` : `No move cost ${MISTAKE} points or more.`;
+        $('lossNote').textContent = n <= last() ? `KataGo has read ${n} of ${last() + 1} positions.` : list.length ? `${count(list)}. Moves that cost ${MISTAKE} points or more. Click one to see it.` : `No move cost ${MISTAKE} points or more.`;
         $('losses').innerHTML = list.map(f => `<button type="button" data-j="${f.at}"${f.at === at ? ' class="on"' : ''}>${chip(f.color)}<i>${f.at + 1}</i><b>${esc(f.played)}</b><span>−${fmt(f.loss)}</span></button>`).join('');
+        const box = $('losses'), on = box.querySelector('.on'); // the list follows the board
+        if (on) box.scrollTop += on.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - on.offsetHeight) / 2;
     }
 
     function toggleBest() { settings.review.best = !settings.review.best; saveSettings(); render(); work(); }
@@ -239,12 +263,11 @@ const Review = (() => {
     $('reviewBtn').onclick = $('overReview').onclick = open;
     $('openFile').onclick = () => eng.post({ type: 'open' });
 
-    // The arrows, and the mouse's back and forward buttons (in the Mac app they arrive through the window, see main.swift)
+    // ← and → move by one, ↑ and ↓ go to the next mistake and the one before. Also the mouse's back and forward buttons (in the Mac app they arrive through the window, see main.swift)
     document.addEventListener('keydown', e => {
         if (!active() || About.isOpen || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox') return;
-        const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, ArrowUp: 0, End: last(), ArrowDown: last() }[e.key];
-        if (to == null) return;
-        go(to); e.preventDefault();
+        const act = { ArrowLeft: () => step(-1), ArrowRight: () => step(1), ArrowUp: () => jump(1), ArrowDown: () => jump(-1) }[e.key];
+        if (act) { act(); e.preventDefault(); }
     });
     for (const type of ['mousedown', 'mouseup', 'auxclick']) addEventListener(type, e => {
         if (!active() || (e.button !== 3 && e.button !== 4)) return;
@@ -260,7 +283,7 @@ const Review = (() => {
     });
 
     return {
-        open, close, go, step, openFile, save, ready, work, read, toggleBest, withPlayed, statusText, renderPanel,
+        open, close, go, step, jump, openFile, save, ready, work, read, toggleBest, withPlayed, statusText, renderPanel,
         cost: () => costAt(at),
         get active() { return active(); }, get inRoom() { return inRoom(); }, get at() { return at; }, get length() { return last(); }, get record() { return rec; },
     };

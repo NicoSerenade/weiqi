@@ -36,11 +36,11 @@
         <main class="stage">
             <div class="board-wrap"><canvas id="board" aria-label="Go board"></canvas></div>
             <div class="steps review-only" role="group" aria-label="Moves of the game">
-                <button type="button" id="stepFirst" title="To the start (↑)" aria-label="To the start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-8 6 8 6zM6 6v12"/></svg></button>
+                <button type="button" id="stepFirst" title="To the start" aria-label="To the start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-8 6 8 6zM6 6v12"/></svg></button>
                 <button type="button" id="stepBack" title="Back one move (←)" aria-label="Back one move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-8 6 8 6z"/></svg></button>
                 <span id="stepAt"></span>
                 <button type="button" id="stepNext" title="Forward one move (→)" aria-label="Forward one move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l8 6-8 6z"/></svg></button>
-                <button type="button" id="stepLast" title="To the end (↓)" aria-label="To the end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l8 6-8 6zM18 6v12"/></svg></button>
+                <button type="button" id="stepLast" title="To the end" aria-label="To the end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l8 6-8 6zM18 6v12"/></svg></button>
             </div>
             <p class="clockline" id="clockline"></p>
             <p class="status" id="status" aria-live="polite"></p>
@@ -226,7 +226,7 @@
             </section>
 
             <button type="button" class="plain story" id="aboutOpen">The story of the game</button>
-            <p class="keys review-only"><span><kbd>←</kbd> <kbd>→</kbd> moves, or your mouse's back and forward buttons · <kbd>↑</kbd> start · <kbd>↓</kbd> end</span></p>
+            <p class="keys review-only"><span><kbd>←</kbd> <kbd>→</kbd> moves, or your mouse's back and forward buttons · <kbd>↑</kbd> next mistake · <kbd>↓</kbd> the one before</span></p>
             <p class="keys"><kbd>S</kbd> panel · <kbd>H</kbd> hint · <kbd>U</kbd> undo · <kbd>P</kbd> pass · <kbd>M</kbd> music · <kbd>N</kbd> next piece</p>
             <p class="credits">Guqin played by Charlie Huang (Wikimedia Commons, CC BY / BY-SA). Stones and bamboo grove: Freesound, CC0. Opponent: KataGo.</p>
         </aside>

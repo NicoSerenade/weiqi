@@ -41,9 +41,9 @@ The last line puts **Weiqi** in your Applications. `node` and `cloudflared` are 
 
 ## Going over a game
 1. When a game ends, press **Go over the game** (it's also in the panel). It works alone, in a room, and for each guest in their own browser. It opens on the last move.
-2. Move with the arrows under the board, **←** and **→**, your mouse's back and forward buttons, or ⌘[ and ⌘]. **↑** goes to the start and **↓** to the end.
+2. Move with the arrows under the board, **←** and **→**, your mouse's back and forward buttons, or ⌘[ and ⌘]. **↑** jumps to the next mistake, by either player, and **↓** to the one before. The buttons at both ends go to the start and to the end.
 3. At each stop, the board shows the best moves for whoever plays next, and the one that was really played has a dark ring. The numbers are the same as in a hint: the points a move gains over not playing there. The panel says what the played move cost. **H** hides the best moves, if you want to think first.
-4. **Your mistakes** lists the moves that cost the most; click one to go there. KataGo reads the whole game in the background, starting with what's on the screen.
+4. **Mistakes** lists the moves of both players that cost the most; click one to go there. KataGo reads the whole game in the background, starting with what's on the screen.
 5. **A game from a file:** panel → **Open a file** (⌘O), or drop it on the window. The format is SGF, which OGS, KGS, Fox and the others let you download. The game you were playing waits, untouched.
 6. **Save as a file** writes the game as SGF, to open it anywhere else.
 
