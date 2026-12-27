@@ -11,7 +11,7 @@ Nicolás's private Go app for his Mac. It is a WKWebView app, built with `./buil
   - Never run test moves in the installed app.
 - **Bundle id.** Keep `com.nicoserenade.weiqi`. Changing it would lose the saved game and settings.
 - **KataGo's networks are not in git.** They are about 95 MB each. `README.md` says where to get them.
-- **In a room,** KataGo's suggestions go to the teachers and to whoever plays against KataGo. Between two people, no player gets them. `test/room.test.mjs` checks this; run `node --test test/*.test.mjs` after touching the server.
+- **In a room,** KataGo's suggestions go to the teachers and to whoever plays against KataGo. Between two people, no player gets them until the game is over; then anyone can go over it with KataGo (`review-ask`). `test/room.test.mjs` checks this; run `node --test test/*.test.mjs` after touching the server.
 - **Hints always use KataGo at full strength,** whatever level the opponent is set to.
 - **No choosing for him.** Find, download and set up media yourself, and don't ask him to choose between sounds. Skip anything that needs him to do something by hand.
 - **Keep the credits.** The guqin recordings (Charlie Huang, CC BY / BY-SA) must stay credited in the app's panel and in `README.md`. The stones and the bamboo grove are CC0, and KataGo is MIT.

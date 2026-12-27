@@ -10,7 +10,7 @@ const Online = (() => {
         isHost: false, myColor: null, status: 'off', why: '',
         room: null, receivedAt: 0, url: null, local: null,
         ws: null, retry: null, seat: null, created: false, closing: false, sent: -1, overShown: false,
-        first: null, mine: false, aiKey: '', linkWhy: '',
+        first: null, mine: false, aiKey: '', linkWhy: '', asks: new Map(),
     };
 
     const send = obj => { if (O.ws && O.ws.readyState === 1) O.ws.send(JSON.stringify(obj)); };
@@ -52,7 +52,7 @@ const Online = (() => {
         else if (evt.state === 'public') { O.url = evt.url.replace(/\/$/, ''); render(); }
         else if (evt.state === 'error' && /tunnel|cloudflared/.test(evt.why || '')) { O.url = null; O.linkWhy = evt.why; render(); } // no links, but the game goes on here
         else if (evt.state === 'error') { O.status = 'error'; O.why = evt.why || ''; render(); }
-        else if (evt.state === 'stopped' && mode === 'online' && !O.closing) { O.status = 'error'; O.why = 'stopped'; render(); }
+        else if (evt.state === 'stopped' && (mode === 'online' || Review.inRoom) && !O.closing) { O.status = 'error'; O.why = 'stopped'; render(); }
     };
 
     function onMsg(m) {
@@ -76,19 +76,25 @@ const Online = (() => {
             case 'invite': eng.post({ type: 'copy', text: `${O.url}/#join=${m.token}` }); return;
             case 'state': applyState(m); return;
             case 'analysis': {
-                if (!game || m.k > k()) return;
+                if (!game || mode !== 'online' || m.k > k()) return;
                 const old = analyses[m.k];
                 if (!old || m.deep || !old.deep) analyses[m.k] = Object.assign(m.data, { deep: !!m.deep });
                 if (m.deep && hintPending === m.k) hintPending = -1;
                 break;
             }
-            case 'hint-request': if (O.isHost) hostHint(m.k); return;
+            case 'hint-request': if (O.isHost && mode === 'online') hostHint(m.k); return;
+            case 'review-ask': if (O.isHost) hostReview(m.k, m.number); return;
+            case 'review-look': { const f = O.asks.get(m.k); if (f && O.room && m.number === O.room.number) { O.asks.delete(m.k); f(m.data); } return; }
             default: return;
         }
         render();
     }
 
     function applyState(m) {
+        if (Review.inRoom) { // someone going over the last game stays there until the room has another one on the board
+            if (m.game.over && m.number === O.room.number && m.game.moves.length === O.room.game.moves.length) { O.room = m; O.receivedAt = Date.now(); O.myColor = m.you.color; return; }
+            Review.close(true);
+        }
         const prev = game && O.room ? game.moves : null;
         const sameGame = !!(prev && O.room.game.n === m.game.n && O.room.game.setup.join() === m.game.setup.join() && O.room.game.komi === m.game.komi);
         const moves = m.game.moves;
@@ -187,7 +193,7 @@ const Online = (() => {
 
     // ---------- the host's KataGo works for everyone ----------
     let chain = Promise.resolve();
-    const queue = fn => { chain = chain.then(fn).catch(e => console.warn(e)); };
+    const queue = fn => { const done = chain.then(fn); chain = done.catch(e => console.warn(e)); return done; };
 
     const computerTurn = () => !!(O.room && O.room.ai && O.room.started && !O.room.scoring && game && !game.over && letterOf(cur().toPlay) === O.room.ai);
 
@@ -257,6 +263,33 @@ const Online = (() => {
             if (my !== epoch) return;
             const a = await deepAnalyze(at);
             if (my === epoch) send({ t: 'analysis', k: at, data: a, deep: true });
+        });
+    }
+
+    // ---------- going over the last game ----------
+    // Once it's over there is nothing left to give away: everyone may see what KataGo thinks of it. The host's Mac reads it for all.
+    function players() {
+        const p = (game.over && game.over.players) || {}, r = O.room, name = c => (r.people.find(x => x.id === p[c]) || {}).name || nameAt(c);
+        const mine = p.B === r.you.id ? 'B' : p.W === r.you.id ? 'W' : game.over && game.over.players ? null : O.myColor;
+        return { mine, names: { B: name('B'), W: name('W') } };
+    }
+    const lastGame = number => !!(O.room && O.room.number === number && O.room.game.over);
+    function hostReview(at, number) {
+        const key = `${number}.${at}`;
+        if (!engineReady() || !lastGame(number) || O.reading === key) return;
+        O.reading = key;
+        const g = O.room.game, r = { n: g.n, komi: g.komi, rules: 'chinese', setup: g.setup, white: [], first: g.setup.length ? 'W' : 'B', moves: g.moves };
+        r.positions = GameFile.replay(r);
+        queue(async () => {
+            if (!lastGame(number) || !r.positions[at]) return;
+            send({ t: 'review-look', k: at, number, data: await Review.read(r, at) });
+        }).catch(engineError).finally(() => { if (O.reading === key) O.reading = ''; });
+    }
+    function askLook(at) {
+        return new Promise((resolve, reject) => {
+            const t = setTimeout(() => { O.asks.delete(at); reject(new Error('no answer')); }, 25000);
+            O.asks.set(at, a => { clearTimeout(t); resolve(a); });
+            send({ t: 'review-ask', k: at });
         });
     }
 
@@ -524,7 +557,8 @@ const Online = (() => {
         // whose moves the teacher follows when the other side is KataGo
         get student() { return O.room && O.room.ai ? other(O.room.ai) : null; },
         computerTurn, started, myTurn, click, pass, resign, undo, rematch, clearTeach, requestHint, teachStones,
-        statusText, turnText, renderForm, renderPanel, renderButtons, startGuest,
+        statusText, turnText, renderForm, renderPanel, renderButtons, startGuest, players, queue, askLook,
+        connected: () => O.status === 'ready' && !!O.room,
         engineReady: () => { engineMoves = null; O.aiKey = ''; hostWork(); },
     };
 })();

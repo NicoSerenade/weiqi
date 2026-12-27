@@ -51,6 +51,9 @@ The tokens are in `app/style.css` under `:root`.
 - The mistake ring: a dashed vermilion ring that appears only for mistakes of 3 points or more.
 - **Sound:** real Yunzi stones on wood, at a modest volume; guqin music; an optional bamboo-grove background (wind, birds, a stream). Nothing synthetic or metallic.
 
+## Going over a game
+Nothing new is drawn, only hints: terracotta for the best move, peach for the others (five at most), and an ink ring around the one that was played. The arrows under the board are thin peach lines, like the panel's icon.
+
 ## Layout and motion
 - The board comes first. The panel slides away completely ("board only"), and then even the status line hides unless it has something to say.
 - Use lots of space and few colours, with no gradients in the interface. Gradients belong only to the wood, the stones and the mist.

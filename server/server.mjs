@@ -213,7 +213,7 @@ function newBoard(opts) {
 function startGame(board) {
     Object.assign(room, board, { moves: [], positions: [startPosition(board.n, board.setup)], over: null, scoring: false, teach: [], undoAsk: null,
         clocks: { B: freshClock(board.time), W: freshClock(board.time) } });
-    room.analyses.clear();
+    room.analyses.clear(); room.looks.clear();
     room.rev++; room.number++;
     reclock(true);
 }
@@ -237,7 +237,7 @@ function createRoom(opts) {
     clearTimeout(flagTimer);
     room = {
         seats: { [hc]: 'host', [other(hc)]: 'ai' }, rev: 0, number: 0,
-        members: new Map(), guests: 0, invites: new Set(), analyses: new Map(), held: 0, turnStart: null,
+        members: new Map(), guests: 0, invites: new Set(), analyses: new Map(), looks: new Map(), held: 0, turnStart: null,
     };
     room.members.set('host', { id: 'host', name: '', teaching: false, secret: null });
     startGame({ n: [9, 13, 19].includes(opts.n) ? opts.n : 9, setup: cleanSetup(opts.setup), komi: opts.komi === 0.5 ? 0.5 : 7.5, time: cleanTime(opts.time) });
@@ -351,7 +351,7 @@ function undo(c) { // takes back the asker's last move (and the reply after it, 
     if (!room.moves.length || room.moves[m].c !== c) return;
     room.moves.splice(m); room.positions.splice(m + 1);
     for (const key of [...room.analyses.keys()]) if (key > m) room.analyses.delete(key);
-    room.over = null; room.scoring = false; room.teach = []; room.undoAsk = null; room.rev++;
+    room.over = null; room.scoring = false; room.teach = []; room.undoAsk = null; room.rev++; room.looks.clear();
     reclock(true);
     broadcast();
 }
@@ -422,6 +422,22 @@ function handle(cl, m) {
                 const msg = { t: 'analysis', k: m.k, data: m.data, deep: !!m.deep };
                 room.analyses.set(m.k, msg);
                 for (const c of clients) if (c.id) c.ws.send(analysisFor(c.id, msg));
+            }
+            break;
+        // Going over a finished game: anyone may ask what KataGo thinks of any position of it, and the host's Mac answers.
+        // While a game is being played nothing gets through here.
+        case 'review-ask':
+            if (room.over && Number.isInteger(m.k) && m.k >= 0 && m.k <= room.moves.length) {
+                const known = room.looks.get(m.k);
+                if (known) cl.ws.send(known);
+                else for (const c of clients) if (c.id === 'host') c.ws.send({ t: 'review-ask', k: m.k, number: room.number });
+            }
+            break;
+        case 'review-look':
+            if (host && room.over && m.number === room.number && Number.isInteger(m.k) && m.k >= 0 && m.k <= room.moves.length && m.data && typeof m.data === 'object') {
+                const msg = { t: 'review-look', k: m.k, number: m.number, data: m.data };
+                room.looks.set(m.k, msg);
+                for (const c of clients) if (c.id && c.id !== 'host') c.ws.send(msg);
             }
             break;
         case 'result':

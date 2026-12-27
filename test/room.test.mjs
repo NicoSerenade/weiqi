@@ -138,6 +138,29 @@ test('a finished or half-counted game arrives as it is, and bad moves are left o
     const c = await room(t, { moves: [...MOVES, { c: 'B', v: 'G7' }, { c: 'W', v: 'A1' }] });
     assert.equal(c.host.state.game.moves.length, 2);
 });
+test('KataGo\'s view of a game goes to everyone, but only once it is over', async t => {
+    const { host, invite } = await room(t);
+    const friend = await invite('W');
+    friend.send({ t: 'review-ask', k: 1 });
+    host.send({ t: 'review-look', k: 1, number: host.state.number, data: LOOK }); await sleep(60);
+    assert.equal(host.last('review-ask'), undefined, 'not while playing');
+    assert.equal(friend.last('review-look'), undefined, 'not while playing');
+    host.send({ t: 'resign' });
+    await friend.until(s => s.game.over, 'over');
+    friend.send({ t: 'review-ask', k: 1 });
+    await host.until((s, x) => x.last('review-ask').k === 1, 'asked');
+    friend.send({ t: 'review-look', k: 1, number: host.state.number, data: LOOK }); await sleep(60);
+    assert.equal(friend.last('review-look'), undefined, 'only the host answers');
+    host.send({ t: 'review-look', k: 1, number: host.state.number, data: LOOK });
+    await friend.until((s, x) => x.last('review-look').data.moves.length === 1, 'answered');
+    friend.send({ t: 'review-ask', k: 1 });
+    await friend.until((s, x) => x.log.filter(m => m.t === 'review-look').length === 2, 'known already');
+    assert.equal(host.log.filter(m => m.t === 'review-ask').length, 1);
+    host.send({ t: 'rematch' });
+    await friend.until(s => !s.game.over, 'next game');
+    host.send({ t: 'review-look', k: 0, number: host.state.number - 1, data: LOOK }); friend.send({ t: 'review-ask', k: 0 }); await sleep(60);
+    assert.equal(friend.log.filter(m => m.t === 'review-look').length, 2, 'closed again');
+});
 test('only the board is served', async t => {
     const { port } = await room(t);
     const get = p => fetch(`http://127.0.0.1:${port}${p}`).then(r => r.status);

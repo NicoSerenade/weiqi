@@ -26,7 +26,7 @@ The last line puts **Weiqi** in your Applications. `node` and `cloudflared` are 
 - Click an intersection to play. Your game is saved; it comes back when you reopen the app.
 - Panel → **The story of the game**, or the app menu → About Weiqi: where Go comes from, over the whole landscape. Esc goes back.
 - **S** (or the small icon top right, or Esc) shows or hides the panel. Hidden, you see only the board.
-- **H** hint: every point that matters now, with how many points it gains over not playing there (+10). The darkest is KataGo's first choice; points worth less than 60% of it stay hidden (`HINT_SHARE` in `app/app.js`) · **U** or ⌘Z undo · **T** territory · ⇧⌘P pass · ⌘N new game.
+- **H** hint: every point that matters now, with how many points it gains over not playing there (+10). The darkest is KataGo's first choice; points worth less than 60% of it stay hidden (`HINT_SHARE` in `app/app.js`) · **U** or ⌘Z undo · **T** territory · **P** pass · ⌘N new game.
 - The opponent's level changes at once, even mid-game. Board size, colour and handicap apply when you start a new game.
 - The game ends when both players pass in a row; KataGo counts it with Chinese rules (komi 7.5, or 0.5 with handicap).
 - **M** mutes or brings back the music and the bamboo grove · **N** next guqin piece. Volumes are in the panel's Sound section.
@@ -39,12 +39,20 @@ The last line puts **Weiqi** in your Applications. `node` and `cloudflared` are 
 4. **U** undoes any step, even **Clear**. Each board size keeps its own stones, also after quitting the app.
 5. "Who's ahead" counts 7.5 komi for White, with Chinese rules.
 
+## Going over a game
+1. When a game ends, press **Go over the game** (it's also in the panel). It works alone, in a room, and for each guest in their own browser. It opens on the last move.
+2. Move with the arrows under the board, **←** and **→**, your mouse's back and forward buttons, or ⌘[ and ⌘]. **↑** goes to the start and **↓** to the end.
+3. At each stop, the board shows the best moves for whoever plays next, and the one that was really played has a dark ring. The numbers are the same as in a hint: the points a move gains over not playing there. The panel says what the played move cost. **H** hides the best moves, if you want to think first.
+4. **Your mistakes** lists the moves that cost the most; click one to go there. KataGo reads the whole game in the background, starting with what's on the screen.
+5. **A game from a file:** panel → **Open a file** (⌘O), or drop it on the window. The format is SGF, which OGS, KGS, Fox and the others let you download. The game you were playing waits, untouched.
+6. **Save as a file** writes the game as SGF, to open it anywhere else.
+
 ## Inviting: friends, teachers, or your iPad
 1. In **Game**, press **Invite** (it needs the internet). Your game goes on, with KataGo in its seat. After 10 to 30 seconds, **Copy a link** and send it. Click again for each person: every click makes a new link, and each link lets one person in, once. Up to seven people, you included.
 2. Inside, everyone sets **I am**: Black, White, or Teacher, and a name if they like. Roles can change at any time, even in the middle of a game: the game and its clock wait until both seats are taken. A seat is free when nobody has it or its player has left. Choosing KataGo's seat takes its place.
 3. The host chooses what **KataGo plays**: Black, White or nothing, and its level.
 4. **To play from the iPad:** set yourself as Teacher on the Mac, open the link on the iPad and choose the free colour. The Mac has to stay on with the lid open; while a room is open it doesn't fall asleep by itself.
-5. **Who gets KataGo's help:** teachers always (hints, best moves, the mistake ring and "Better was…"). A player gets it too when playing against KataGo, as when alone. Between two people, the players see who's ahead and how good the moves were, never what to play.
+5. **Who gets KataGo's help:** teachers always (hints, best moves, the mistake ring and "Better was…"). A player gets it too when playing against KataGo, as when alone. Between two people, the players see who's ahead and how good the moves were, never what to play. Once the game is over, anyone can go over it with KataGo's help.
 6. Teachers can't play real moves. Their clicks place translucent stones with a vermilion edge, in the colour of the player to move; they disappear with the next real move.
 7. Undo asks the other player; KataGo always agrees.
 8. The host starts the next game, with the same people: **Play again, colours swapped** when a game ends, or **Next game** in the panel, with another board, handicap or clock. Clocks: byo-yomi, Fischer, Canadian, absolute, or none. They start with the first move.
@@ -55,9 +63,9 @@ How it works: a small server (`server/server.mjs`, Node) listens only on this Ma
 
 ## What's in this folder
 - `app/`: the board itself (HTML, CSS, JavaScript). `view.js` draws the board and stones, `app.js` runs the game, `rules.js` the rules, `engine.js` talks to KataGo.
-- `app/study.js`: the free board; `app/online.js`: the room; `app/sound.js`: stones, music and ambience; `app/music/`: 10 guqin pieces; `app/sounds/`: stone clicks and the bamboo grove.
+- `app/review.js`: going over a game; `app/record.js`: SGF files; `app/study.js`: the free board; `app/online.js`: the room; `app/sound.js`: stones, music and ambience; `app/music/`: 10 guqin pieces; `app/sounds/`: stone clicks and the bamboo grove.
 - `server/server.mjs`: the room server (rules, people and roles, single-use links, clocks).
-- `test/`: tests of the room server.
+- `test/`: tests of the room server and of the SGF files.
 - `media-src/music/sources.md`: where the music and the sounds came from.
 - `mac/`: the Mac window (`main.swift`) and the icon (`icon.png`, drawn by `icon.html`).
 - `STYLE.md`: the look and sound; `CLAUDE.md`: rules for Claude when working here.

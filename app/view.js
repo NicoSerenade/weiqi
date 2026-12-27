@@ -260,10 +260,14 @@ class BoardView {
         if (L.hints) {
             for (const h of L.hints) {
                 if (h.i < 0 || pos.grid[h.i]) continue;
-                const [x, y] = this.xy(h.i), r = cell * 0.4, text = `+${Math.round(h.gain)}`;
+                const [x, y] = this.xy(h.i), r = cell * 0.4, v = Math.round(h.gain), text = v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0';
                 g.fillStyle = h.best ? '#c9622f' : 'rgba(232, 167, 126, 0.92)';
                 g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
                 g.strokeStyle = 'rgba(42, 31, 24, 0.6)'; g.lineWidth = 1; g.stroke();
+                if (h.played) { // going over a game: the move that was really played
+                    g.strokeStyle = INK; g.lineWidth = Math.max(2, cell * 0.075);
+                    g.beginPath(); g.arc(x, y, r * 1.06, 0, 7); g.stroke();
+                }
                 g.fillStyle = h.best ? '#fbf1e4' : '#46261a';
                 g.font = `600 ${r * (text.length > 2 ? 0.92 : 1.1)}px Lora, Georgia, serif`;
                 g.textAlign = 'center'; g.textBaseline = 'middle';

@@ -1,5 +1,5 @@
 // Weiqi: the board, offline against KataGo (which plays like a human of the chosen rank).
-// The online room (online.js) and the free board (study.js) share the board, the panel and the drawing.
+// The online room (online.js), the free board (study.js) and going over a game (review.js) share the board, the panel and the drawing.
 'use strict';
 
 const LEVELS = [
@@ -23,12 +23,14 @@ const VISITS = { 9: [300, 800, 1200], 13: [200, 500, 900], 19: [120, 400, 700] }
 const PASS_VISITS = 60; // enough to know who'd be ahead after a pass
 const MISTAKE = 3; // points lost before the board marks the better move
 const HINT_SHARE = 0.6; // a hint shows every point worth at least this share of the best one
+const REVIEW_HINTS = 5; // going over a game, only the first few
 
 const DEFAULTS = {
     size: 9, human: 'B', handicap: 0, level: 2, panel: true, tab: 'game', // tab: 'game' or 'study'
     aids: { score: true, feedback: true, territory: false, best: false, coords: true },
     sound: { stones: true, music: true, nature: true, musicVol: 0.45, natureVol: 0.35 },
     study: { size: 19, stone: 'turns' }, // stone: 'turns', 'B' or 'W'
+    review: { best: true },
     online: { size: 19, name: '', handicap: 0, time: { system: 'byoyomi', main: 10, periods: 5, period: 30, stones: 15, cperiod: 5, inc: 10 } },
 };
 
@@ -48,6 +50,7 @@ const settings = {
     aids: { ...DEFAULTS.aids, ...(saved.aids || {}) },
     sound: { ...DEFAULTS.sound, ...(saved.sound || {}) },
     study: { ...DEFAULTS.study, ...(saved.study || {}) },
+    review: { ...DEFAULTS.review, ...(saved.review || {}) },
     online: { ...DEFAULTS.online, ...(saved.online || {}), time: { ...DEFAULTS.online.time, ...((saved.online || {}).time || {}) } },
 };
 if (settings.tab !== 'study') settings.tab = 'game';
@@ -56,7 +59,7 @@ const saveSettings = () => saveJSON('weiqi.settings', settings);
 const eng = new Engine();
 const view = new BoardView($('board'));
 
-let mode = 'offline';   // 'offline', 'online' or 'study' (the free board)
+let mode = 'offline';   // 'offline', 'online', 'study' (the free board) or 'review' (going over a game)
 let game = null;        // { n, komi, human, setup: [vertices], moves: [{c, v}], over }
 let positions = [];     // positions[k]: the board after k moves
 let analyses = [];      // analyses[k]: KataGo's view of positions[k]
@@ -135,8 +138,8 @@ const gameKey = () => `${game.n}|${game.komi}|${game.setup.join(',')}`;
 // One look at a position with KataGo's own full-strength judgement. The human level has to be off for it:
 // with it on, KataGo orders the moves (and weighs who's ahead) by what a player of that rank would choose.
 // The commands are queued together, so a move played meanwhile can't slip in between.
-function look(color, visits, wide) {
-    const n = game.n, set = c => eng.cmd(`kata-set-param ${c}`).catch(() => {});
+function look(color, visits, wide, n = game.n) {
+    const set = c => eng.cmd(`kata-set-param ${c}`).catch(() => {});
     set('humanSLChosenMoveProp 0');
     if (visits) set(`maxVisits ${visits}`);
     if (wide) { set('wideRootNoise 0.04'); set('rootDesiredPerChildVisitsCoeff 2'); } // steadier numbers for the other points
@@ -230,6 +233,7 @@ eng.onState = s => {
         const my = epoch;
         if (mode === 'offline') syncEngine().then(() => proceed(my)).catch(engineError);
         else if (mode === 'study') Study.lookSoon();
+        else if (mode === 'review') Review.work();
         else Online.engineReady();
     }
     render();
@@ -318,6 +322,7 @@ function showOver(result, detail) {
 async function undo() {
     if (mode === 'online') { Online.undo(); return; }
     if (mode === 'study') { Study.undo(); return; }
+    if (mode === 'review') { Review.step(-1); return; }
     if (!game || botThinking || twoPlayers() && !game.moves.length) return;
     if (game.over && game.over.resigned) { game.over = null; $('over').hidden = true; saveGame(); render(); proceed(epoch); return; }
     const hc = twoPlayers() ? null : game.human;
@@ -369,6 +374,7 @@ function backToOffline() {
 // In a room, KataGo's suggestions go to the teachers and to whoever plays against it; two people play on their own
 const onlinePlayer = () => mode === 'online' && !Online.help;
 function hintVisible() {
+    if (mode === 'review') return settings.review.best && Review.at < Review.length;
     if (!game || game.over) return false;
     if (mode === 'offline') return isHumanTurn() && !twoPlayers();
     if (mode === 'study') return true;
@@ -376,6 +382,7 @@ function hintVisible() {
 }
 
 function hint() {
+    if (mode === 'review') { Review.toggleBest(); return; }
     if (!hintVisible()) return;
     const at = k();
     hintAt = hintAt === at ? -1 : at;
@@ -409,9 +416,14 @@ function feedbackFor(color) {
     const m = game.moves;
     let j = m.length - 1;
     if (color) while (j >= 0 && m[j].c !== color) j--;
-    if (j < 0 || j < m.length - 2 || !m[j].c || m[j].v === 'pass') return null;
-    if (positions[j + 1].toPlay === colorOf(m[j].c)) return null; // the same colour again (free board): nothing to compare
-    const before = analyses[j], after = analyses[j + 1];
+    if (j < 0 || j < m.length - 2) return null;
+    return moveCost(j, m, positions, analyses);
+}
+// Compares who was ahead before move j, with the best answer, and after it
+function moveCost(j, m, boards, looks) {
+    if (!m[j].c || m[j].v === 'pass') return null;
+    if (boards[j + 1].toPlay === colorOf(m[j].c)) return null; // the same colour again (free board): nothing to compare
+    const before = looks[j], after = looks[j + 1];
     if (!before || !after || before.leadB == null || after.leadB == null) return null;
     const s = m[j].c === 'B' ? 1 : -1;
     return { loss: Math.max(0, s * (before.leadB - after.leadB)), best: (before.moves[0] || {}).v, played: m[j].v, color: m[j].c, at: j };
@@ -420,6 +432,7 @@ function feedbackFor(color) {
 function viewerColor() { // whose moves get feedback and whose lead is "yours"
     if (mode === 'online') return Online.myColor;
     if (mode === 'study') return null;
+    if (mode === 'review') return game.human;
     return twoPlayers() ? null : game.human;
 }
 
@@ -429,7 +442,7 @@ function feedbackHTML(f) {
     const better = !onlinePlayer() && f.best && f.best !== f.played && f.best !== 'pass' ? ` Better was <strong>${esc(f.best)}</strong>.` : '';
     const mv = `<strong>${esc(f.played)}</strong>`;
     if (f.best === f.played) return ['good', `${who} ${mv} was KataGo's first choice.`];
-    if (f.loss < 0.6) return ['good', `${who} ${mv}: a good move.`];
+    if (f.loss < 0.6) return ['good', `${who} ${mv}: a good move${mode === 'review' && f.loss >= 0.05 ? `, −${pts(f.loss)}` : ''}.`];
     if (f.loss < MISTAKE) return ['', `${who} ${mv}: a small slip, −${pts(f.loss)}.${better}`];
     if (f.loss < 7) return ['bad', `${who} ${mv}: a mistake, −${pts(f.loss)}.${better}`];
     return ['bad', `${who} ${mv}: a big mistake, −${pts(f.loss)}.${better}`];
@@ -443,7 +456,7 @@ function say(text) {
 }
 
 function latestAnalysis() {
-    for (let j = k(); j >= Math.max(0, k() - 1); j--) if (analyses[j]) return analyses[j];
+    for (let j = k(); j >= Math.max(0, k() - (mode === 'review' ? 0 : 1)); j--) if (analyses[j]) return analyses[j];
     return null;
 }
 
@@ -458,6 +471,7 @@ function statusText() {
     }
     if (!game) return ['', false];
     if (mode === 'study') return Study.statusText();
+    if (mode === 'review') return Review.statusText();
     if (game.over) return [`${game.over.result}. ${game.over.detail}`, true];
     if (twoPlayers()) return [`${colorName(cur().toPlay)} to play · two players, one board`, false];
     if (botThinking) return ['KataGo is thinking…', false];
@@ -470,6 +484,7 @@ function render() {
     document.body.classList.toggle('panel-open', settings.panel);
     document.body.classList.toggle('online', mode === 'online');
     document.body.classList.toggle('study', mode === 'study');
+    document.body.classList.toggle('review', mode === 'review');
     document.body.classList.toggle('guest', !eng.native);
     document.body.classList.toggle('teacher', mode === 'online' && Online.teacher);
     document.body.classList.toggle('online-player', onlinePlayer());
@@ -486,11 +501,12 @@ function render() {
     const a = latestAnalysis(), pos = cur(), aids = settings.aids, at = k();
 
     // board
+    const free = mode === 'study', again = mode === 'review';
     const showOwn = (aids.territory || game.over) && a && a.own;
-    const hintsOn = hintVisible() && (aids.best || hintAt === at) && analyses[at] && analyses[at].passB != null;
-    const hints = hintsOn ? hintPoints(analyses[at], pos) : null;
-    const free = mode === 'study';
-    const fb = aids.feedback ? feedbackFor(free ? null : viewerColor() || Online.student) : null;
+    const hintsOn = hintVisible() && (aids.best || again || hintAt === at) && analyses[at] && analyses[at].passB != null;
+    const hints = hintsOn ? Review.withPlayed(hintPoints(analyses[at], pos).slice(0, again ? REVIEW_HINTS : undefined)) : null;
+    // going over a game, the words are about the move played from here, which the board shows among the best ones
+    const fb = !aids.feedback ? null : again ? Review.cost() : feedbackFor(free ? null : viewerColor() || Online.student);
     const ring = !onlinePlayer() && fb && fb.loss >= MISTAKE && fb.best && fb.best !== fb.played && fb.best !== 'pass';
     const lastMove = game.moves[at - 1];
     const myTurn = mode === 'online' ? Online.myTurn() : isHumanTurn();
@@ -508,7 +524,7 @@ function render() {
     view.draw();
 
     // status line
-    const nothing = hints && !hints.length && hintAt === at && analyses[at].deep;
+    const nothing = !again && hints && !hints.length && hintAt === at && analyses[at].deep;
     const [st, loud] = nothing ? [`No move gains anything now.${free ? '' : ' You can pass.'}`, true] : statusText();
     const status = $('status');
     status.textContent = st;
@@ -521,10 +537,11 @@ function render() {
     if (game.over) turn = `${turnChip(game.over.result.startsWith('Black') ? 'B' : 'W')}${esc(game.over.result)}`;
     else if (mode === 'online') turn = `${turnChip(pos.toPlay)}${Online.turnText()}`;
     else if (free) turn = `${turnChip(pos.toPlay)}${colorName(pos.toPlay)} next`;
+    else if (again) turn = `${turnChip(pos.toPlay)}${viewerColor() && pos.toPlay === humanColor() ? 'Your move' : `${colorName(pos.toPlay)} to play`}`;
     else if (botThinking) turn = `${turnChip(game.human === 'B' ? 'W' : 'B')}KataGo is thinking`;
     else if (twoPlayers()) turn = `${turnChip(pos.toPlay)}${colorName(pos.toPlay)} to play`;
     else turn = `${turnChip(game.human)}Your move`;
-    $('turn').innerHTML = `${turn}<span class="movenum">${free ? `${Study.stones()} stone${Study.stones() === 1 ? '' : 's'}` : `Move ${at + 1}`}</span>`;
+    $('turn').innerHTML = `${turn}<span class="movenum">${free ? `${Study.stones()} stone${Study.stones() === 1 ? '' : 's'}` : again && game.over ? `${at} moves` : `Move ${at + 1}`}</span>`;
     $('caps').innerHTML = `Captures<span><i class="chip b"></i>${pos.caps[BLACK]}</span><span><i class="chip w"></i>${pos.caps[WHITE]}</span>`;
 
     const leadOK = aids.score && a && a.leadB != null && !twoPlayers();
@@ -537,13 +554,16 @@ function render() {
         if (!vc) $('leadText').textContent = Math.abs(a.leadB) < 0.5 ? 'An even game' : `${a.leadB > 0 ? 'Black' : 'White'} leads by ${pts(a.leadB)}`;
         else {
             const mine = (vc === 'B' ? 1 : -1) * a.leadB;
-            const them = mode === 'online' && !Online.ai ? 'Your opponent' : 'KataGo';
+            const them = again ? colorName(-colorOf(vc)) : mode === 'online' && !Online.ai ? 'Your opponent' : 'KataGo';
             $('leadText').textContent = Math.abs(mine) < 0.5 ? 'An even game' : mine > 0 ? `You lead by ${pts(mine)}` : `${them} leads by ${pts(mine)}`;
         }
     }
     const f = aids.feedback && !twoPlayers() ? feedbackHTML(fb) : '';
     $('feedback').className = 'feedback ' + (f ? f[0] : '');
     $('feedback').innerHTML = f ? f[1] : '';
+
+    Review.renderPanel();
+    $('reviewBtn').hidden = !Review.ready();
 
     // panel: buttons
     const giveUp = $('resignBtn');
@@ -660,6 +680,7 @@ document.addEventListener('keydown', e => {
     if (key === 's' || key === 'escape') { if (!$('over').hidden && key === 'escape') $('over').hidden = true; else togglePanel(); }
     else if (key === 'h') hint();
     else if (key === 'u') undo();
+    else if (key === 'p' && !e.repeat) pass();
     else if (key === 't') { settings.aids.territory = !settings.aids.territory; saveSettings(); render(); if (mode === 'study') Study.lookSoon(); }
     else if (key === 'm') toggleAllSound();
     else if (key === 'n' && settings.sound.music) Sound.next();
@@ -677,7 +698,10 @@ window.app = {
         else if (name === 'hint') hint();
         else if (name === 'pass') pass();
         else if (name === 'mute') toggleAllSound();
+        else if (name === 'back') Review.step(-1);
+        else if (name === 'forward') Review.step(1);
         else if (name === 'new') {
+            Review.close();
             if (mode === 'online') return;
             openTab('game');
             togglePanel(true);
@@ -685,6 +709,7 @@ window.app = {
             ng.classList.remove('flash'); void ng.offsetWidth; ng.classList.add('flash');
         }
     },
+    openFile(name, base64) { Review.openFile(name, Uint8Array.from(atob(base64), c => c.charCodeAt(0))); },
 };
 
 // ---------- start ----------
@@ -693,7 +718,7 @@ eng.fail = why => { eng.failDetail = why; origFail(why); };
 
 // Runs once every script has loaded (online.js comes after this file)
 document.addEventListener('DOMContentLoaded', () => {
-    Sound.init(settings.sound, renderSoundPanel);
+    Sound.init(window.__quiet ? { ...settings.sound, stones: false, music: false, nature: false } : settings.sound, renderSoundPanel);
     document.fonts.ready.then(() => { view.static = null; view.draw(); });
 
     if (eng.native) {
