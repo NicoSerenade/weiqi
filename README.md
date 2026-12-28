@@ -1,7 +1,7 @@
 # Weiqi
 
 A quiet Go board for the Mac, with two modes:
-- **Game**: you play against KataGo, which can imitate a human of any rank, from 20 kyu to 9 dan, or play at full strength. No internet needed. **Invite** opens that same game to other people, or to your own iPad: each link lets one person in, up to seven people. Inside, everyone chooses to play Black, to play White, or to be a teacher, and KataGo can keep a seat or give it up. They use their browser; KataGo runs on this Mac.
+- **Game**: you play against KataGo, which can imitate a human of any rank, from 20 kyu to 9 dan, or play at full strength. No internet needed. **Invite** opens that same game to other people, or to your own iPad: one link lets everyone in, up to seven people. Inside, everyone chooses to play Black, to play White, or to be a teacher, and KataGo can keep a seat or give it up. They use their browser; KataGo runs on this Mac.
 - **Free board** (offline): an empty board to try things on. You place both colours, and KataGo gives hints for any position.
 
 ![Weiqi](docs/screenshot.jpg)
@@ -48,7 +48,7 @@ The last line puts **Weiqi** in your Applications. `node` and `cloudflared` are 
 6. **Save as a file** writes the game as SGF, to open it anywhere else.
 
 ## Inviting: friends, teachers, or your iPad
-1. In **Game**, press **Invite** (it needs the internet). Your game goes on, with KataGo in its seat. After 10 to 30 seconds, **Copy a link** and send it. Click again for each person: every click makes a new link, and each link lets one person in, once. Up to seven people, you included.
+1. In **Game**, press **Invite** (it needs the internet). Your game goes on, with KataGo in its seat. After 10 to 30 seconds, **Copy the link** and send it to everyone: the same link works for the whole room, up to seven people, you included. It stays open until you close the room, so anyone who has it can come in while there's a place.
 2. Inside, everyone sets **I am**: Black, White, or Teacher, and a name if they like. Roles can change at any time, even in the middle of a game: the game and its clock wait until both seats are taken. A seat is free when nobody has it or its player has left. Choosing KataGo's seat takes its place.
 3. The host chooses what **KataGo plays**: Black, White or nothing, and its level.
 4. **To play from the iPad:** set yourself as Teacher on the Mac, open the link on the iPad and choose the free colour. The Mac has to stay on with the lid open; while a room is open it doesn't fall asleep by itself.
@@ -56,15 +56,15 @@ The last line puts **Weiqi** in your Applications. `node` and `cloudflared` are 
 6. Teachers can't play real moves. Their clicks place translucent stones with a vermilion edge, in the colour of the player to move; they disappear with the next real move.
 7. Undo asks the other player; KataGo always agrees.
 8. The host starts the next game, with the same people: **Play again, colours swapped** when a game ends, or **Next game** in the panel, with another board, handicap or clock. Clocks: byo-yomi, Fischer, Canadian, absolute, or none. They start with the first move.
-9. A person can reload, or open their link again in the same browser, and keeps their place.
-10. **Close the room** (or quit the app) and the links stop working for good. The game against KataGo stays on your Mac, with every move played in the room. A game between two people is not saved, and never replaces an unfinished one against KataGo.
+9. A person can reload, or open the link again in the same browser, and keeps their place.
+10. **Close the room** (or quit the app) and the link stops working for good. The game against KataGo stays on your Mac, with every move played in the room. A game between two people is not saved, and never replaces an unfinished one against KataGo.
 
 How it works: a small server (`server/server.mjs`, Node) listens only on this Mac (127.0.0.1). A Cloudflare quick tunnel (`cloudflared`, no account) gives it a random temporary https address. Only the board is reachable through it, never your files; the address dies when the room closes.
 
 ## What's in this folder
 - `app/`: the board itself (HTML, CSS, JavaScript). `view.js` draws the board and stones, `app.js` runs the game, `rules.js` the rules, `engine.js` talks to KataGo.
 - `app/review.js`: going over a game; `app/record.js`: SGF files; `app/study.js`: the free board; `app/online.js`: the room; `app/sound.js`: stones, music and ambience; `app/music/`: 10 guqin pieces; `app/sounds/`: stone clicks and the bamboo grove.
-- `server/server.mjs`: the room server (rules, people and roles, single-use links, clocks).
+- `server/server.mjs`: the room server (rules, people and roles, one link for all, clocks).
 - `test/`: tests of the room server and of the SGF files.
 - `media-src/music/sources.md`: where the music and the sounds came from.
 - `mac/`: the Mac window (`main.swift`) and the icon (`icon.png`, drawn by `icon.html`).

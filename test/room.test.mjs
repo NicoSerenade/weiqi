@@ -120,15 +120,37 @@ test('two people: take-backs need the other player, and a new game keeps the sea
     host.send({ t: 'new-game', n: 13, handicap: 0, setup: [], time: { system: 'fischer', main: 60e3, inc: 5e3 } });
     await friend.until(s => s.game.n === 13 && s.number === n + 1 && s.you.color === 'W' && s.time.system === 'fischer', 'new game');
 });
-test('a link works once, and the seat comes back', async t => {
+test('one link lets everyone in, up to seven people, and each keeps their place', async t => {
     const { host, invite, add } = await room(t);
-    const friend = await invite('W'), thief = add({ join: friend.token });
-    await thief.until((s, x) => x.last('denied'), 'denied');
-    assert.equal(thief.last('denied').why, 'used');
+    const friend = await invite('W'), others = [];
+    for (let i = 0; i < 5; i++) { others.push(add({ join: friend.token })); await others[i].until(s => s, 'in with the same link'); }
+    await host.until(s => s.people.length === 7 && s.people.every(p => p.online), 'seven people');
+    host.send({ t: 'invite' });
+    await host.until((s, x) => x.log.filter(m => m.t === 'invite').length === 2, 'the link again');
+    assert.equal(host.last('invite').token, friend.token);
+
+    const eighth = add({ join: friend.token });
+    await eighth.until((s, x) => x.last('denied'), 'denied');
+    assert.equal(eighth.last('denied').why, 'full');
+
+    // the link again, from the same browser: the same person, in the same seat, even in a full room
     friend.ws.close();
     await host.until(s => !s.seats.W.online, 'left');
-    const back = add({ seat: friend.last('seat').secret });
-    await back.until(s => s.you.color === 'W', 'back in the seat');
+    const back = add({ join: friend.token, seat: friend.last('seat').secret });
+    await back.until(s => s.you.color === 'W' && s.people.length === 7, 'back in the seat');
+
+    // a player who is away keeps the seat; someone else who left makes room
+    others[0].ws.close();
+    await host.until(s => s.people.filter(p => p.online).length === 6, 'one left');
+    const late = add({ join: friend.token });
+    await late.until(s => s.people.length === 7 && s.people.every(p => p.online), 'the freed place');
+});
+test('a wrong link lets nobody in', async t => {
+    const { host, add } = await room(t);
+    const thief = add({ join: 'x'.repeat(24) });
+    await thief.until((s, x) => x.last('denied'), 'denied');
+    assert.equal(thief.last('denied').why, 'old');
+    assert.equal(host.state.people.length, 1);
 });
 test('a finished or half-counted game arrives as it is, and bad moves are left out', async t => {
     const a = await room(t, { over: { result: 'White wins by 3.5', counted: true } });
