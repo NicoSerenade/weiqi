@@ -173,24 +173,29 @@ final class EngineBridge: NSObject, WKScriptMessageHandler {
     private func announceTunnel() {
         guard let url = tunnelURL, !tunnelAnnounced, tunnel != nil else { return }
         tunnelAnnounced = true
-        waitForDNS(url, until: Date().addingTimeInterval(30))
+        waitForDNS(url)
     }
 
     // The address takes some seconds to exist everywhere. A browser that asks too early is told it doesn't
     // exist, and its network remembers that for a while, so the link is shown only once it's public.
     // Asks Cloudflare's DNS directly, so this Mac's own DNS isn't asked too early either.
-    private func waitForDNS(_ url: String, until: Date) {
+    // Some days Cloudflare takes many minutes to publish a new address: while it says "not yet", the room keeps waiting
+    // and tells the host. Only if its DNS can't be asked at all is the link shown without knowing.
+    private func waitForDNS(_ url: String, since: Date = Date(), silent: Date? = nil, told: Bool = false) {
         guard tunnelURL == url, tunnel != nil else { return } // the room closed meanwhile
-        guard let host = URL(string: url)?.host, Date() < until,
-              let q = URL(string: "https://1.1.1.1/dns-query?name=\(host)&type=A") else { emitOnline(["state": "public", "url": url]); return }
+        guard let host = URL(string: url)?.host, let q = URL(string: "https://1.1.1.1/dns-query?name=\(host)&type=A") else { emitOnline(["state": "public", "url": url]); return }
         var req = URLRequest(url: q, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
         req.setValue("application/dns-json", forHTTPHeaderField: "Accept")
         URLSession.shared.dataTask(with: req) { [weak self] d, _, _ in
             let obj = d.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
             let found = !((obj?["Answer"] as? [Any]) ?? []).isEmpty
-            DispatchQueue.main.asyncAfter(deadline: .now() + (found ? 0 : 1.5)) {
+            let noReply = obj?["Status"] == nil ? (silent ?? Date()) : nil // since when its DNS hasn't answered
+            let long = Date().timeIntervalSince(since) > 30
+            DispatchQueue.main.asyncAfter(deadline: .now() + (found ? 0 : long ? 5 : 1.5)) {
                 guard let self = self, self.tunnelURL == url, self.tunnel != nil else { return }
-                if found { self.emitOnline(["state": "public", "url": url]) } else { self.waitForDNS(url, until: until) }
+                if found || noReply.map({ Date().timeIntervalSince($0) > 30 }) == true { self.emitOnline(["state": "public", "url": url]); return }
+                if long && !told { self.emitOnline(["state": "slow"]) }
+                self.waitForDNS(url, since: since, silent: noReply, told: told || long)
             }
         }.resume()
     }

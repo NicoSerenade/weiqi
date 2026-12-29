@@ -49,7 +49,8 @@ const Online = (() => {
     window.__online = evt => {
         if (!O.isHost) return;
         if (evt.state === 'local') { O.local = evt; connect(`ws://127.0.0.1:${evt.port}/ws`, { seat: evt.secret }); }
-        else if (evt.state === 'public') { O.url = evt.url.replace(/\/$/, ''); render(); }
+        else if (evt.state === 'public') { O.url = evt.url.replace(/\/$/, ''); O.linkWhy = ''; render(); }
+        else if (evt.state === 'slow') { O.linkWhy = 'slow'; render(); } // the address exists, but Cloudflare hasn't published it yet
         else if (evt.state === 'error' && /tunnel|cloudflared/.test(evt.why || '')) { O.url = null; O.linkWhy = evt.why; render(); } // no link, but the game goes on here
         else if (evt.state === 'error') { O.status = 'error'; O.why = evt.why || ''; render(); }
         else if (evt.state === 'stopped' && (mode === 'online' || Review.inRoom) && !O.closing) { O.status = 'error'; O.why = 'stopped'; render(); }
@@ -358,6 +359,7 @@ const Online = (() => {
         if (/node/.test(why)) return 'Rooms need Node.js. In Terminal: brew install node';
         if (/cloudflared-missing/.test(why)) return 'Rooms need cloudflared. In Terminal: brew install cloudflared';
         if (/tunnel/.test(why)) return 'No link to the internet. Check the connection, close the room and invite again.';
+        if (why === 'slow') return 'Cloudflare is slow to publish the link today. It can take several minutes: keep the room open and it will appear here.';
         if (/stopped/.test(why)) return 'The room stopped. Close it and invite again.';
         return 'Something went wrong with the room. Close it and try again.';
     }

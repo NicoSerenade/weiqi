@@ -48,7 +48,7 @@ The last line puts **Weiqi** in your Applications. `node` and `cloudflared` are 
 6. **Save as a file** writes the game as SGF, to open it anywhere else.
 
 ## Inviting: friends, teachers, or your iPad
-1. In **Game**, press **Invite** (it needs the internet). Your game goes on, with KataGo in its seat. After 10 to 30 seconds, **Copy the link** and send it to everyone: the same link works for the whole room, up to seven people, you included. It stays open until you close the room, so anyone who has it can come in while there's a place.
+1. In **Game**, press **Invite** (it needs the internet). Your game goes on, with KataGo in its seat. After 10 to 30 seconds (some days Cloudflare needs several minutes; keep the room open), **Copy the link** and send it to everyone: the same link works for the whole room, up to seven people, you included. It stays open until you close the room, so anyone who has it can come in while there's a place.
 2. Inside, everyone sets **I am**: Black, White, or Teacher, and a name if they like. Roles can change at any time, even in the middle of a game: the game and its clock wait until both seats are taken. A seat is free when nobody has it or its player has left. Choosing KataGo's seat takes its place.
 3. The host chooses what **KataGo plays**: Black, White or nothing, and its level.
 4. **To play from the iPad:** set yourself as Teacher on the Mac, open the link on the iPad and choose the free colour. The Mac has to stay on with the lid open; while a room is open it doesn't fall asleep by itself.

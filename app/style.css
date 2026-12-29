@@ -230,6 +230,7 @@ body.online .tabs button:not(.on) { opacity: .4; cursor: default; }
 .invites .sub { margin: 0; }
 .invite { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14.5px; }
 .invite[hidden] { display: none; }
+.invite > span { white-space: nowrap; }
 .invite em { font-style: normal; font-size: 13px; color: var(--soft); }
 
 .clockline { margin: 0; display: none; gap: 22px; justify-content: center; font: 500 16px var(--serif); color: var(--soft); font-variant-numeric: tabular-nums; }
