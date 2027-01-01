@@ -177,9 +177,9 @@ const Review = (() => {
 
     // The move that was really played from here, among the best ones: with the points it gained, on the same scale
     function withPlayed(hints) {
-        const m = active() && at < last() ? rec.moves[at] : null, a = looks[at], b = looks[at + 1], pos = rec.positions[at];
-        if (!m || m.v === 'pass') return hints;
-        const i = pos.fromVertex(m.v), same = hints.find(h => h.i === i);
+        const m = active() && at < last() ? rec.moves[at] : null;
+        if (!m || m.v === 'pass') return hints; // also while playing: there is no record then
+        const a = looks[at], b = looks[at + 1], pos = rec.positions[at], i = pos.fromVertex(m.v), same = hints.find(h => h.i === i);
         if (same) { same.played = true; return hints; }
         if (!b || a.passB == null) return hints;
         const s = pos.toPlay, top = hints.length ? hints[0].gain : Infinity;

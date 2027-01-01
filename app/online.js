@@ -125,6 +125,7 @@ const Online = (() => {
         if (!m.game.over) { O.overShown = false; $('over').hidden = true; }
         if (O.isHost) { keepGame(); hostWork(); }
         render();
+        hintNow();
     }
 
     // While KataGo has a seat, the room's game is also the game saved on this Mac: it goes on after the room closes.

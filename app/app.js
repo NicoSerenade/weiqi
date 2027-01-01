@@ -67,6 +67,7 @@ let epoch = 0;          // bumps whenever the game is replaced or taken back
 let botThinking = false;
 let hintAt = -1;
 let hintPending = -1;
+let hintNext = '';      // a hint asked for while the other side thinks: the board it is for (see boardKey)
 let flash = null;
 
 const cur = () => positions[positions.length - 1];
@@ -201,7 +202,9 @@ async function botMove(my) {
     commit(c, i, r);
     if (i < 0 && lastTwoPassed()) { await countScore(my); return; }
     render();
-    await analyze(my);
+    const judged = analyze(my);
+    hintNow();
+    await judged;
 }
 
 async function resync() {
@@ -381,13 +384,32 @@ function hintVisible() {
     return Online.started() && Online.help && (Online.teacher || Online.myTurn());
 }
 
+// Asked for while the computer thinks, the hint comes as soon as the turn does
+const boardKey = at => `${epoch}.${at}`;
+const nextTurn = () => k() + (letterOf(cur().toPlay) === viewerColor() ? 2 : 1); // my own move may still be on its way to the room
+function hintLater() {
+    const against = mode === 'offline' ? !twoPlayers() : mode === 'online' && Online.started() && Online.help && !Online.teacher;
+    if (!against || !game || game.over) return;
+    hintNext = boardKey(nextTurn());
+    render();
+}
+function hintNow() {
+    if (hintNext !== boardKey(k()) || !hintVisible()) return;
+    hintNext = '';
+    if (hintAt !== k()) hint();
+}
+
 function hint() {
     if (mode === 'review') { Review.toggleBest(); return; }
-    if (!hintVisible()) return;
-    const at = k();
+    if (!hintVisible()) { hintLater(); return; }
+    const at = k(), known = analyses[at] && analyses[at].deep && analyses[at].passB != null;
+    if (hintAt === at && hintPending === at && !view.layers.hints) { // still on its way: asking again doesn't call it off
+        if (mode === 'online') Online.requestHint(at);
+        return;
+    }
     hintAt = hintAt === at ? -1 : at;
     render();
-    if (hintAt === at && !(analyses[at] && analyses[at].deep)) {
+    if (hintAt === at && !known) {
         if (mode === 'online') { Online.requestHint(at); return; }
         if (!engineReady()) return;
         const my = epoch;
@@ -578,7 +600,7 @@ function render() {
         $('resignBtn').disabled = !!game.over || twoPlayers();
     }
     $('hintBtn').classList.toggle('on', hintAt === at && !aids.best);
-    $('hintBtn').textContent = hintPending === at ? 'Hint…' : 'Hint';
+    $('hintBtn').textContent = hintPending === at || hintNext === boardKey(nextTurn()) ? 'Hint…' : 'Hint';
 
     // panel: settings
     const L = LEVELS[settings.level];
@@ -678,7 +700,7 @@ document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
     const key = e.key.toLowerCase();
     if (key === 's' || key === 'escape') { if (!$('over').hidden && key === 'escape') $('over').hidden = true; else togglePanel(); }
-    else if (key === 'h') hint();
+    else if (key === 'h') { if (!e.repeat) hint(); } // held down, it would turn on and off
     else if (key === 'u') undo();
     else if (key === 'p' && !e.repeat) pass();
     else if (key === 't') { settings.aids.territory = !settings.aids.territory; saveSettings(); render(); if (mode === 'study') Study.lookSoon(); }
